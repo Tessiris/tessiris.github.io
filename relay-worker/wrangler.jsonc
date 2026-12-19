@@ -1,6 +1,6 @@
 {
   "$schema": "node_modules/wrangler/config-schema.json",
-  "name": "tessiris-relay",
+  "name": "tessiris-github-io",
   "main": "src/index.ts",
   "compatibility_date": "2026-12-19",
   // Zero-retention privacy posture: no persistent logs/traces or databases attached.
