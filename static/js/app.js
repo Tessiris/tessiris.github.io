@@ -1442,6 +1442,7 @@ function renderChatHeader() {
   header.querySelector("#btn-toggle-inchat-search")?.addEventListener("click", () => {
     state.inChatSearchOpen = !state.inChatSearchOpen;
     $("#inchat-search-bar").classList.toggle("hidden", !state.inChatSearchOpen);
+    syncHeaderButtonStates();
     if (state.inChatSearchOpen) $("#inchat-search-input").focus();
     else {
       state.inChatSearchQuery = "";
@@ -1450,6 +1451,7 @@ function renderChatHeader() {
     }
   });
   header.querySelector("#btn-toggle-inspector-hdr")?.addEventListener("click", () => toggleInspector());
+  syncHeaderButtonStates();
 
   const pinnedBanner = $("#pinned-banner");
   const msgs = state.messagesByRoom[room.id] || [];
@@ -2406,6 +2408,7 @@ function renderInspector() {
           : "🎬 Media";
     }
   });
+  syncHeaderButtonStates();
 
   const body = $("#inspector-body");
   const localId = state.bootstrap?.localIdentity;
@@ -3174,9 +3177,16 @@ async function launchActiveRoomMeeting(callType = "video") {
   }
 }
 
+function syncHeaderButtonStates() {
+  $("#btn-hdr-members")?.classList.toggle("active", Boolean(state.inspectorOpen && state.inspectorTab === "members"));
+  $("#btn-toggle-inchat-search")?.classList.toggle("active", Boolean(state.inChatSearchOpen));
+  $("#btn-toggle-inspector-hdr")?.classList.toggle("active", Boolean(state.inspectorOpen));
+}
+
 function toggleInspector() {
   state.inspectorOpen = !state.inspectorOpen;
   $("#app").classList.toggle("inspector-closed", !state.inspectorOpen);
+  syncHeaderButtonStates();
   if (state.inspectorOpen) renderInspector();
 }
 
