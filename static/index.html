@@ -101,6 +101,12 @@
       </div>
 
       <div class="sidebar-list" id="sidebar-list"></div>
+
+      <!-- Tasteful Legal & Copyright Footer -->
+      <div style="padding:8px 12px;border-top:1px solid var(--border-subtle);display:flex;align-items:center;justify-content:space-between;font-size:10.5px;color:var(--text-muted);">
+        <span>&copy; 2026 Quasar Labs</span>
+        <button id="btn-open-legal" style="background:none;border:none;color:var(--text-secondary);font-size:10.5px;cursor:pointer;padding:0;text-decoration:underline;text-underline-offset:2px;">License &amp; Privacy</button>
+      </div>
     </aside>
 
     <!-- Main Workspace Pane: Unified Chat Canvas -->
@@ -118,7 +124,56 @@
 
       <section class="messages-feed" id="messages-feed"></section>
       <div class="typing-bar hidden" id="typing-bar"></div>
+      <!-- Live Chunked Encrypted File Transfer Progress Bar -->
+      <div class="transfer-bar hidden glass-panel" id="transfer-bar"></div>
+
+      <!-- Reply Preview Bar -->
       <div class="reply-preview-bar hidden" id="reply-preview-bar"></div>
+
+      <!-- Expandable Obsidian Code Studio Applet (PowerShell, Python, Rust, JS, Bash, JSON, SQL) -->
+      <section class="code-studio hidden glass-panel" id="code-studio-applet">
+        <div class="code-studio-head">
+          <div class="code-studio-left">
+            <span class="pq-badge">&lt;/&gt; CODE STUDIO</span>
+            <select id="cs-lang" class="cs-select" title="Syntax Language">
+              <option value="powershell">PowerShell (.ps1)</option>
+              <option value="python">Python (.py)</option>
+              <option value="javascript">JavaScript (.js)</option>
+              <option value="typescript">TypeScript (.ts)</option>
+              <option value="rust">Rust (.rs)</option>
+              <option value="bash">Bash / Shell (.sh)</option>
+              <option value="json">JSON (.json)</option>
+              <option value="sql">SQL (.sql)</option>
+              <option value="html">HTML / CSS</option>
+            </select>
+            <input type="text" id="cs-filename" class="cs-filename" placeholder="script.ps1" />
+          </div>
+          <div class="code-studio-actions">
+            <button type="button" class="mini-pill-btn" id="cs-paste" title="Paste from Clipboard">📋 Paste</button>
+            <button type="button" class="mini-pill-btn" id="cs-format" title="Clean Indent / Format Code">✨ Format</button>
+            <button type="button" class="mini-pill-btn" id="cs-save-file" title="Download Script to Computer">💾 Save File</button>
+            <button type="button" class="mini-pill-btn" id="cs-save-vault" title="Save Snippet into Encrypted Vault">🔐 Vault</button>
+            <button type="button" class="btn btn-primary btn-xs" id="cs-send">🚀 Send Code</button>
+            <button type="button" class="icon-btn-sm" id="cs-close" title="Close Code Studio">&times;</button>
+          </div>
+        </div>
+        <div class="code-studio-editor-wrap">
+          <div class="code-studio-gutter" id="cs-gutter">1</div>
+          <div class="code-studio-stack">
+            <pre class="code-studio-highlight" id="cs-highlight" aria-hidden="true"></pre>
+            <textarea
+              id="cs-textarea"
+              class="code-studio-textarea"
+              spellcheck="false"
+              placeholder="# Paste or write PowerShell, Python, Rust, JS, or Bash here... (Tab inserts 2 spaces)"
+            ></textarea>
+          </div>
+        </div>
+        <div class="code-studio-foot">
+          <span id="cs-metrics">1 line · 0 chars</span>
+          <span>Live color-coding · Encrypted end-to-end on send</span>
+        </div>
+      </section>
 
       <footer class="composer-dock glass-panel" id="composer-dock">
         <div class="composer-toolbar">
@@ -141,11 +196,51 @@
           <button class="btn btn-primary btn-xs" id="btn-send-voice">Encrypt &amp; Send</button>
         </div>
 
-        <div class="composer-row" id="composer-input-row">
-          <label class="icon-btn" title="Attach Encrypted File or Image">
-            <input type="file" id="file-attach-input" class="hidden" />
+        <div class="composer-row" id="composer-input-row" style="position:relative;">
+          <!-- Categorized Antigravity-Style Attachment Picker Menu -->
+          <div class="attach-menu hidden glass-panel" id="attach-menu">
+            <div class="attach-menu-title">Attach Encrypted Media</div>
+            <button type="button" class="attach-menu-item" data-attach-cat="image">
+              <span class="attach-cat-icon" style="background:rgba(56,232,255,0.16);color:#38e8ff;">🖼️</span>
+              <div>
+                <div class="attach-cat-name">Photos &amp; Images</div>
+                <div class="attach-cat-sub">PNG, JPG, WebP, GIF</div>
+              </div>
+            </button>
+            <button type="button" class="attach-menu-item" data-attach-cat="video">
+              <span class="attach-cat-icon" style="background:rgba(139,92,246,0.18);color:#c4b5fd;">🎬</span>
+              <div>
+                <div class="attach-cat-name">Videos</div>
+                <div class="attach-cat-sub">MP4, WebM, MOV clips</div>
+              </div>
+            </button>
+            <button type="button" class="attach-menu-item" data-attach-cat="audio">
+              <span class="attach-cat-icon" style="background:rgba(16,185,129,0.18);color:#34d399;">🎵</span>
+              <div>
+                <div class="attach-cat-name">Soundbytes &amp; Audio</div>
+                <div class="attach-cat-sub">MP3, WAV, OGG, M4A</div>
+              </div>
+            </button>
+            <button type="button" class="attach-menu-item" data-attach-cat="document">
+              <span class="attach-cat-icon" style="background:rgba(245,158,11,0.18);color:#fbbf24;">📄</span>
+              <div>
+                <div class="attach-cat-name">Documents &amp; Files</div>
+                <div class="attach-cat-sub">PDF, TXT, Docs, Code, ZIP</div>
+              </div>
+            </button>
+            <button type="button" class="attach-menu-item" data-attach-cat="p2p">
+              <span class="attach-cat-icon" style="background:rgba(56,232,255,0.2);color:#38e8ff;">⚡</span>
+              <div>
+                <div class="attach-cat-name">Direct P2P Beam (4GB+)</div>
+                <div class="attach-cat-sub">Device-to-device · 0B relay</div>
+              </div>
+            </button>
+          </div>
+
+          <input type="file" id="file-attach-input" class="hidden" />
+          <button type="button" class="icon-btn" id="btn-attach-menu" title="Attach Photo, Video, Audio, or Document">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="m21.44 11.05-9.19 9.19a6 6 0 0 1-8.49-8.49l8.57-8.57A4 4 0 1 1 18 8.84l-8.59 8.57a2 2 0 0 1-2.83-2.83l8.49-8.48"/></svg>
-          </label>
+          </button>
 
           <textarea
             id="message-input"
@@ -153,7 +248,27 @@
             placeholder="Write an end-to-end quantum-encrypted message (Markdown supported)..."
           ></textarea>
 
-          <button class="icon-btn" id="btn-emoji-quick" title="Insert Emoji">😊</button>
+          <!-- Categorized Emoji Picker Popover -->
+          <div class="emoji-picker hidden glass-panel" id="emoji-picker-menu">
+            <div class="emoji-tabs" id="emoji-tabs">
+              <button type="button" class="emoji-tab active" data-ecat="smileys">😊</button>
+              <button type="button" class="emoji-tab" data-ecat="gestures">👋</button>
+              <button type="button" class="emoji-tab" data-ecat="quantum">⚛️</button>
+              <button type="button" class="emoji-tab" data-ecat="fun">🔥</button>
+            </div>
+            <div class="emoji-grid" id="emoji-grid"></div>
+          </div>
+
+          <button class="icon-btn" id="btn-emoji-quick" title="Open Emoji Picker">😊</button>
+          <button class="icon-btn" id="btn-voice-type" title="Voice Typing (Dictate Speech to Text)">
+            <!-- Distinct Voice-to-Text Dictation SVG (Speech Bubble + Live Soundwaves) -->
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M21 11.5a8.38 8.38 0 0 1-.9 3.8 8.5 8.5 0 0 1-7.6 4.7 8.38 8.38 0 0 1-3.8-.9L3 21l1.9-5.7a8.38 8.38 0 0 1-.9-3.8 8.5 8.5 0 0 1 4.7-7.6 8.38 8.38 0 0 1 3.8-.9h.5a8.48 8.48 0 0 1 8 8v.5z"/>
+              <line x1="9" y1="10" x2="9" y2="14"/>
+              <line x1="12" y1="8.5" x2="12" y2="15.5"/>
+              <line x1="15" y1="10.5" x2="15" y2="13.5"/>
+            </svg>
+          </button>
           <button class="icon-btn" id="btn-start-voice" title="Record Encrypted Voice Note">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3Z"/><path d="M19 10v2a7 7 0 0 1-14 0v-2"/><line x1="12" x2="12" y1="19" y2="22"/></svg>
           </button>
@@ -178,8 +293,9 @@
       </div>
 
       <div class="inspector-tabs" id="inspector-tabs">
-        <button class="tab-btn active" data-tab="members">👥 Members</button>
-        <button class="tab-btn" data-tab="session">PQ Keys</button>
+        <button class="tab-btn active" data-tab="members">👥</button>
+        <button class="tab-btn" data-tab="media">🎬 Media</button>
+        <button class="tab-btn" data-tab="session">Keys</button>
         <button class="tab-btn" data-tab="envelope">Cipher</button>
         <button class="tab-btn" data-tab="benchmark">Proof</button>
       </div>

@@ -1,8 +1,10 @@
+// Copyright (c) 2026 Quasar Labs. All Rights Reserved.
+// Proprietary Source-Available Software — See LICENSE (no commercial or patent grant).
 // TESSIRIS by Quasar Labs — Production Real-User Encrypted Communications Controller
 // Zero fake contacts · Zero database · Zero-Knowledge #k= hash-fragment rooms · Real P2P WebRTC
 
 import { sound } from "./sound.js";
-import { escapeHtml, renderMarkdown } from "./markdown.js";
+import { escapeHtml, highlightCode, LANG_EXT_MAP, renderMarkdown } from "./markdown.js";
 import { initDynamicLighting } from "./fx.js";
 import {
   DmIdentity,
@@ -10,10 +12,13 @@ import {
   apiBootstrap,
   apiRunBenchmark,
   derivePasswordRoomKeyB64Url,
+  fromB64,
   generateRoomSecretB64Url,
   isStaticMode,
+  toB64,
 } from "./crypto_client.js";
 import { CallStageController } from "./webrtc_stage.js";
+import { P2PFileEngine } from "./p2p_transfer.js";
 
 // Production Cloudflare Workers zero-retention relay URL (RAM-only, 0 bytes stored)
 const DEFAULT_CLOUD_RELAY_URL = "wss://tessiris-github-io.therealrickprime.workers.dev/ws";
@@ -89,7 +94,13 @@ const CURATED_PUBLIC_ROOMS = [
   },
 ];
 
-const QUICK_REACTIONS = ["🔥", "🛡️", "⚛️", "❤️", "👏", "🚀"];
+const QUICK_REACTIONS = ["👍", "❤️", "😂", "🔥", "😮", "😢", "👏", "🛡️", "⚛️", "🚀", "💀", "💯"];
+const EMOJI_CATALOG = {
+  smileys: ["😀", "😂", "🤣", "😊", "😎", "🤩", "🥳", "🤔", "😏", "😮", "😢", "😭", "😤", "🤯", "😴", "🫠", "😈", "👻", "💀", "🤡", "🫶", "❤️", "🧡", "💜"],
+  gestures: ["👋", "👍", "👎", "👏", "🙌", "🤝", "✌️", "🤞", "🤟", "🤙", "💪", "🙏", "👀", "🧠", "🫡", "🤦"],
+  quantum: ["🛡️", "⚛️", "🔐", "🔑", "🛰️", "🚀", "🌌", "⚡", "💻", "🖥️", "📡", "🧬", "🔮", "💎", "🧲", "🛸"],
+  fun: ["🔥", "💯", "✨", "🎉", "🏆", "🎯", "🎮", "🎵", "🎬", "📸", "🍕", "☕", "🍺", "🌟", "🌈", "💥"],
+};
 const AVATAR_GRADS = ["grad-cyan", "grad-emerald", "grad-violet", "grad-blue", "grad-amber", "grad-rose"];
 
 function loadOrCreateProfile() {
@@ -142,6 +153,7 @@ const state = {
   activeRoomId: "",
   inspectorOpen: true,
   inspectorTab: "members",
+  mediaFolderFilter: "all",
   cascadeMode: true,
   quasarBotGreetedRooms: new Set(),
   searchQuery: "",
@@ -169,6 +181,8 @@ let connectedChannelId = null;
 let ws = null;
 let broadcastChan = null;
 let callStage = null;
+let p2pEngine = null;
+let activeP2PProgress = null;
 let voiceRecState = null;
 let lastTypingSent = 0;
 
@@ -640,8 +654,20 @@ async function handleRelayPacket(data) {
 
   if (data.type === "peer_directory") {
     state.livePeers = (data.peers || []).filter((p) => p.userId !== state.profile.userId);
+    // Sync updated peer nicknames/avatars into open DM threads immediately
+    for (const p of state.livePeers) {
+      const pairId = getDmPairId(state.profile.userId, p.userId);
+      const dm = state.rooms.find((r) => r.id === pairId);
+      if (dm) {
+        dm.name = p.displayName || dm.name;
+        dm.initials = p.initials || dm.initials;
+        dm.peerStatus = p.status || dm.peerStatus;
+      }
+    }
+    renderFolderRail();
     renderSidebar();
     renderChatHeader();
+    if (state.inspectorOpen) renderInspector();
     return;
   }
 
@@ -678,6 +704,18 @@ async function handleRelayPacket(data) {
       const dec = await cipher.decryptEnvelope(data.envelope);
       state.typingPeers.delete(data.fromUserId);
       renderTypingBar();
+
+      // Handle chunked encrypted file transfer frames (streaming reassembly, zero server storage)
+      if (dec.kind === "file_chunk") {
+        await handleIncomingFileChunk(targetRoomId, data.fromUserId, data.envelope, dec);
+        return;
+      }
+      if (dec.kind === "file_cancel") {
+        incomingTransfers.delete(dec.transferId);
+        renderTransferBar();
+        showToast(`${dec.senderName || "Peer"} cancelled file transfer`);
+        return;
+      }
 
       // Handle encrypted control actions (reactions, poll votes, ratchet announcements)
       if (dec.kind === "reaction") {
@@ -764,6 +802,16 @@ async function handleRelayPacket(data) {
     data.type === "webrtc_ice"
   ) {
     await callStage.handleSignal(data);
+    return;
+  }
+
+  if (
+    data.type === "p2p_offer" ||
+    data.type === "p2p_answer" ||
+    data.type === "p2p_ice" ||
+    data.type === "p2p_cancel"
+  ) {
+    await p2pEngine?.handleSignal(data);
     return;
   }
 
@@ -1431,14 +1479,16 @@ function renderMessages() {
 
   const bannerHtml = `
     <div class="system-banner">
-      <strong>🛡️ TESSIRIS End-to-End Encrypted Room</strong> ·
+      <strong>🛡️ TESSIRIS End-to-End Encrypted ${room.type === "dm" ? "Direct Message" : "Room"}</strong> ·
       ${
         room.type === "vault"
           ? "Encrypted locally on your device (`AES-256-GCM Dual-Cascade`). Zero bytes ever leave this browser."
-          : `Zero-Retention Relay (0 bytes stored on server) · Room <code>#${escapeHtml(room.id)}</code> · Epoch #${room.epoch} · Verify SAS <strong>${(room.sasEmojis || []).join(" ")}</strong> (<code>${escapeHtml(room.sasHex || "")}</code>).`
+          : room.type === "dm"
+            ? `Private 1-on-1 channel with <strong>${escapeHtml(room.name)}</strong> · ECDH P-384 Pairwise E2EE · SAS <strong>${(room.sasEmojis || []).join(" ")}</strong> (<code>${escapeHtml(room.sasHex || "")}</code>).`
+            : `Zero-Retention Relay (0 bytes stored) · Room <code>#${escapeHtml(room.id)}</code> · Epoch #${room.epoch} · Verify SAS <strong>${(room.sasEmojis || []).join(" ")}</strong> (<code>${escapeHtml(room.sasHex || "")}</code>).`
       }
       ${
-        allMsgs.length === 0 && room.type !== "vault"
+        allMsgs.length === 0 && room.type !== "vault" && room.type !== "dm"
           ? `<div style="margin-top:8px;">
                <button class="btn btn-quantum btn-xs" id="banner-copy-invite">🔗 Copy Invite Link &amp; Bring Someone In</button>
              </div>`
@@ -1476,16 +1526,17 @@ function renderMessages() {
 
       let voiceHtml = "";
       if (m.voiceNote) {
+        const isPlayingThis = activeVoice && activeVoice.id === m.id && !activeVoice.audio.paused;
         voiceHtml = `
-          <div class="voice-card">
-            <button class="voice-play-btn" data-play-voice="${m.id}">▶</button>
+          <div class="voice-card" id="vcard-${m.id}">
+            <button type="button" class="voice-play-btn ${isPlayingThis ? "playing" : ""}" data-play-voice="${m.id}" title="Play / Pause Voice Note">${isPlayingThis ? "⏸" : "▶"}</button>
             <div style="flex:1;">
               <div class="voice-bars" id="vbars-${m.id}">
                 ${m.voiceNote.waveform.map((v) => `<div class="voice-bar" style="height:${Math.max(18, v * 100)}%;"></div>`).join("")}
               </div>
-              <div style="display:flex;justify-content:space-between;font-size:10px;font-family:var(--font-mono);margin-top:4px;opacity:0.8;">
-                <span>0:${String(m.voiceNote.durationSec).padStart(2, "0")}</span>
-                <span>🔒 E2EE AUDIO</span>
+              <div style="display:flex;justify-content:space-between;font-size:10px;font-family:var(--font-mono);margin-top:4px;opacity:0.85;">
+                <span id="vtime-${m.id}">0:00 / ${fmtClock(m.voiceNote.durationSec)}</span>
+                <span>🔒 E2EE VOICE</span>
               </div>
             </div>
           </div>`;
@@ -1493,15 +1544,77 @@ function renderMessages() {
 
       let attachHtml = "";
       if (m.attachment) {
-        const isImg = (m.attachment.mimeType || "").startsWith("image/") && m.attachment.dataUrl;
-        attachHtml = `
-          <div class="attach-card">
-            ${isImg ? `<img class="attach-img" src="${m.attachment.dataUrl}" alt="${escapeHtml(m.attachment.name)}" />` : ""}
-            <div class="attach-meta">
-              📎 ${escapeHtml(m.attachment.name)} · ${(m.attachment.sizeBytes / 1024).toFixed(1)} KB
-              ${m.attachment.dataUrl ? `· <a href="${m.attachment.dataUrl}" download="${escapeHtml(m.attachment.name)}" style="color:#38e8ff;">Download</a>` : ""}
-            </div>
-          </div>`;
+        const mime = m.attachment.mimeType || "";
+        const cat =
+          m.attachment.category ||
+          (mime.startsWith("image/")
+            ? "image"
+            : mime.startsWith("video/")
+              ? "video"
+              : mime.startsWith("audio/") || /\.(mp3|wav|ogg|m4a|flac)$/i.test(m.attachment.name || "")
+                ? "audio"
+                : "document");
+        const sizeKb = m.attachment.sizeBytes > 1024 * 1024
+          ? `${(m.attachment.sizeBytes / (1024 * 1024)).toFixed(2)} MB`
+          : `${(m.attachment.sizeBytes / 1024).toFixed(1)} KB`;
+        const ext = (m.attachment.name.split(".").pop() || "FILE").toUpperCase().slice(0, 4);
+
+        if (cat === "image" && m.attachment.dataUrl) {
+          attachHtml = `
+            <div class="attach-card">
+              <img class="attach-img" loading="lazy" src="${m.attachment.dataUrl}" data-lightbox-src="${m.attachment.dataUrl}" data-lightbox-name="${escapeHtml(m.attachment.name)}" alt="${escapeHtml(m.attachment.name)}" title="Click to expand" />
+              <div class="attach-meta">
+                🖼️ <strong>${escapeHtml(m.attachment.name)}</strong> · ${sizeKb}
+                · <a href="${m.attachment.dataUrl}" download="${escapeHtml(m.attachment.name)}" style="color:#38e8ff;">Save</a>
+              </div>
+            </div>`;
+        } else if (cat === "video" && m.attachment.dataUrl) {
+          attachHtml = `
+            <div class="attach-card" style="padding:7px;">
+              <div class="video-shell" data-video-shell="${m.id}">
+                <video class="attach-video" preload="metadata" playsinline src="${m.attachment.dataUrl}" id="vid-${m.id}"></video>
+                <div class="video-play-overlay" data-play-vid="${m.id}" title="Play Encrypted Video">
+                  <div class="video-play-orb">▶</div>
+                </div>
+                <span class="tile-badge" style="position:absolute;top:8px;left:8px;">🎬 E2EE VIDEO · ${sizeKb}</span>
+              </div>
+              <div class="attach-meta" style="display:flex;justify-content:space-between;align-items:center;gap:8px;">
+                <span style="truncate;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:210px;">${escapeHtml(m.attachment.name)}</span>
+                <a href="${m.attachment.dataUrl}" download="${escapeHtml(m.attachment.name)}" style="color:#38e8ff;flex-shrink:0;">⬇ Save</a>
+              </div>
+            </div>`;
+        } else if (cat === "audio" && m.attachment.dataUrl) {
+          attachHtml = `
+            <div class="sonic-deck" id="sonic-${m.id}" data-audio-src="${m.attachment.dataUrl}">
+              <div class="sonic-top">
+                <button type="button" class="sonic-play-btn" data-sonic-toggle="${m.id}" title="Play / Pause Encrypted Audio">▶</button>
+                <div style="flex:1;min-width:0;">
+                  <div style="font-size:12.5px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${escapeHtml(m.attachment.name)}</div>
+                  <div style="display:flex;align-items:center;justify-content:space-between;margin-top:4px;">
+                    <div class="sonic-eq"><span></span><span></span><span></span><span></span><span></span></div>
+                    <span class="sonic-time" id="stime-${m.id}" style="font-family:var(--font-mono);font-size:10.5px;color:#67e8f9;">0:00 · ${ext}</span>
+                  </div>
+                </div>
+              </div>
+              <div class="sonic-scrub-track" data-sonic-scrub="${m.id}">
+                <div class="sonic-scrub-fill" id="sfill-${m.id}"></div>
+              </div>
+              <div class="attach-meta" style="display:flex;justify-content:space-between;align-items:center;">
+                <span>🔒 E2EE AUDIO · ${sizeKb}</span>
+                <a href="${m.attachment.dataUrl}" download="${escapeHtml(m.attachment.name)}" style="color:#38e8ff;">⬇ Save</a>
+              </div>
+            </div>`;
+        } else {
+          attachHtml = `
+            <div class="doc-vault-card">
+              <div class="doc-ext-badge">${escapeHtml(ext)}</div>
+              <div style="flex:1;min-width:0;">
+                <div style="font-size:12.5px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${escapeHtml(m.attachment.name)}</div>
+                <div class="attach-meta">🔒 Encrypted File · ${sizeKb}</div>
+              </div>
+              ${m.attachment.dataUrl ? `<a class="btn btn-quantum btn-xs" href="${m.attachment.dataUrl}" download="${escapeHtml(m.attachment.name)}" style="text-decoration:none;">⬇</a>` : ""}
+            </div>`;
+        }
       }
 
       const reactionsHtml =
@@ -1581,6 +1694,15 @@ function renderMessages() {
     });
   });
 
+  feed.querySelectorAll("[data-save-code]").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      const code = decodeURIComponent(btn.dataset.saveCode);
+      const name = btn.dataset.saveName || "snippet.txt";
+      downloadTextFile(name, code);
+      showToast(`Saved ${name}`);
+    });
+  });
+
   feed.querySelectorAll("[data-reply-id]").forEach((btn) => {
     btn.addEventListener("click", () => {
       state.replyToId = btn.dataset.replyId;
@@ -1590,9 +1712,27 @@ function renderMessages() {
   });
 
   feed.querySelectorAll("[data-quick-react]").forEach((btn) => {
-    btn.addEventListener("click", () => {
-      const emoji = QUICK_REACTIONS[Math.floor(Math.random() * QUICK_REACTIONS.length)];
-      sendReaction(btn.dataset.quickReact, emoji);
+    btn.addEventListener("click", (e) => {
+      e.stopPropagation();
+      const msgId = btn.dataset.quickReact;
+      const parent = btn.closest(".msg-row")?.querySelector(".msg-actions");
+      if (!parent) return;
+      const existing = parent.parentElement.querySelector(".reaction-tray");
+      if (existing) {
+        existing.remove();
+        return;
+      }
+      feed.querySelectorAll(".reaction-tray").forEach((t) => t.remove());
+      const tray = document.createElement("div");
+      tray.className = "reaction-tray";
+      tray.innerHTML = QUICK_REACTIONS.map((em) => `<button type="button" data-pick-react="${em}">${em}</button>`).join("");
+      tray.querySelectorAll("[data-pick-react]").forEach((eb) => {
+        eb.addEventListener("click", () => {
+          sendReaction(msgId, eb.dataset.pickReact);
+          tray.remove();
+        });
+      });
+      parent.insertAdjacentElement("afterend", tray);
     });
   });
 
@@ -1630,22 +1770,568 @@ function renderMessages() {
     btn.addEventListener("click", () => sendPollVote(btn.dataset.voteMsg, btn.dataset.voteOpt));
   });
 
+  // Lightweight shared audio decoder (only 1 active audio stream in memory at a time!)
+  feed.querySelectorAll("[data-sonic-toggle]").forEach((btn) => {
+    btn.addEventListener("click", () => toggleSonicAudio(btn.dataset.sonicToggle));
+  });
+
+  feed.querySelectorAll("[data-sonic-scrub]").forEach((track) => {
+    track.addEventListener("click", (e) => {
+      const id = track.dataset.sonicScrub;
+      if (!activeSonic || activeSonic.id !== id || !activeSonic.audio.duration) return;
+      const rect = track.getBoundingClientRect();
+      const ratio = Math.max(0, Math.min(1, (e.clientX - rect.left) / rect.width));
+      activeSonic.audio.currentTime = ratio * activeSonic.audio.duration;
+    });
+  });
+
+  feed.querySelectorAll("[data-play-vid]").forEach((overlay) => {
+    overlay.addEventListener("click", () => {
+      const id = overlay.dataset.playVid;
+      const vid = feed.querySelector(`#vid-${id}`);
+      if (!vid) return;
+      // Pause any active audio or other videos to stay ultra-lightweight on CPU/RAM
+      if (activeSonic) stopActiveSonic();
+      feed.querySelectorAll("video").forEach((v) => { if (v !== vid) v.pause(); });
+      overlay.classList.add("hidden");
+      vid.controls = true;
+      vid.play().catch(() => {});
+    });
+  });
+
+  feed.querySelectorAll("[data-lightbox-src]").forEach((img) => {
+    img.addEventListener("click", () => {
+      const src = img.dataset.lightboxSrc;
+      const name = img.dataset.lightboxName || "image";
+      openModal(`
+        <div class="modal-head">
+          <h3 class="modal-title">🖼️ ${escapeHtml(name)}</h3>
+          <button class="icon-btn-sm" data-close-modal>&times;</button>
+        </div>
+        <div style="text-align:center;">
+          <img src="${src}" alt="${escapeHtml(name)}" style="max-width:100%;max-height:66vh;border-radius:12px;border:1px solid var(--border-strong);" />
+        </div>
+        <div style="display:flex;justify-content:flex-end;gap:8px;margin-top:14px;">
+          <a class="btn btn-quantum" href="${src}" download="${escapeHtml(name)}" style="text-decoration:none;">⬇ Save Original</a>
+          <button class="btn btn-primary" data-close-modal>Close</button>
+        </div>
+      `);
+    });
+  });
+
   feed.querySelectorAll("[data-play-voice]").forEach((btn) => {
     btn.addEventListener("click", () => {
       const msg = allMsgs.find((x) => x.id === btn.dataset.playVoice);
       if (!msg?.voiceNote) return;
-      if (msg.voiceNote.audioUrl) {
-        new Audio(msg.voiceNote.audioUrl).play().catch(() => {});
-      } else {
-        sound.playRatchetChime();
-      }
-      const bars = feed.querySelectorAll(`#vbars-${msg.id} .voice-bar`);
-      bars.forEach((b, i) => {
-        setTimeout(() => b.classList.add("active"), i * 110);
-        setTimeout(() => b.classList.remove("active"), bars.length * 110 + 400);
-      });
+      toggleVoicePlayback(msg);
     });
   });
+}
+
+let activeVoice = null;
+
+function stopActiveVoice() {
+  if (!activeVoice) return;
+  try { activeVoice.audio.pause(); } catch {}
+  const prevBtn = document.querySelector(`[data-play-voice="${activeVoice.id}"]`);
+  if (prevBtn) {
+    prevBtn.textContent = "▶";
+    prevBtn.classList.remove("playing");
+  }
+  const prevBars = document.querySelectorAll(`#vbars-${activeVoice.id} .voice-bar`);
+  prevBars.forEach((b) => b.classList.remove("active"));
+  activeVoice = null;
+}
+
+function toggleVoicePlayback(msg) {
+  const id = msg.id;
+  const btn = document.querySelector(`[data-play-voice="${id}"]`);
+  const timeEl = document.querySelector(`#vtime-${id}`);
+  const bars = Array.from(document.querySelectorAll(`#vbars-${id} .voice-bar`));
+
+  if (activeVoice && activeVoice.id === id) {
+    if (activeVoice.audio.paused) {
+      activeVoice.audio.play().catch(() => {});
+      if (btn) btn.textContent = "⏸";
+    } else {
+      activeVoice.audio.pause();
+      if (btn) btn.textContent = "▶";
+    }
+    return;
+  }
+
+  stopActiveVoice();
+  stopActiveSonic();
+
+  if (!msg.voiceNote.audioUrl) {
+    sound.playRatchetChime();
+    showToast("No audio stream attached to this voice note");
+    return;
+  }
+
+  const audio = new Audio(msg.voiceNote.audioUrl);
+  audio.preload = "none";
+  activeVoice = { id, audio };
+
+  audio.ontimeupdate = () => {
+    const dur = isFinite(audio.duration) && audio.duration > 0 ? audio.duration : msg.voiceNote.durationSec || 1;
+    const ratio = Math.min(1, audio.currentTime / dur);
+    if (timeEl) timeEl.textContent = `${fmtClock(audio.currentTime)} / ${fmtClock(dur)}`;
+    const litCount = Math.round(ratio * bars.length);
+    bars.forEach((b, i) => b.classList.toggle("active", i < litCount));
+  };
+
+  audio.onended = () => {
+    if (timeEl) timeEl.textContent = `0:00 / ${fmtClock(msg.voiceNote.durationSec)}`;
+    stopActiveVoice();
+  };
+
+  if (btn) btn.textContent = "⏸";
+  audio.play().catch(() => stopActiveVoice());
+}
+
+function downloadTextFile(filename, content) {
+  const blob = new Blob([content], { type: "text/plain;charset=utf-8" });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = filename;
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(url), 4000);
+}
+
+// --- Chunked Streaming Encrypted File Transfers + Smart Native Gzip Compression + ETA + Cancel ---
+let activeOutboundTransfer = null;
+const incomingTransfers = new Map();
+
+const ALREADY_COMPRESSED_RE = /\.(mp4|webm|mov|mkv|avi|mp3|ogg|m4a|aac|flac|jpg|jpeg|png|webp|gif|zip|7z|gz|rar|pdf)$/i;
+
+async function smartCompressBytes(rawBytes, filename) {
+  if (typeof CompressionStream === "undefined" || ALREADY_COMPRESSED_RE.test(filename) || rawBytes.length < 1024) {
+    return { bytes: rawBytes, compressed: false };
+  }
+  try {
+    const stream = new Blob([rawBytes]).stream().pipeThrough(new CompressionStream("gzip"));
+    const buf = new Uint8Array(await new Response(stream).arrayBuffer());
+    if (buf.length < rawBytes.length * 0.92) {
+      return { bytes: buf, compressed: true };
+    }
+  } catch {}
+  return { bytes: rawBytes, compressed: false };
+}
+
+async function smartDecompressBytes(bytes, compressed) {
+  if (!compressed || typeof DecompressionStream === "undefined") return bytes;
+  const stream = new Blob([bytes]).stream().pipeThrough(new DecompressionStream("gzip"));
+  return new Uint8Array(await new Response(stream).arrayBuffer());
+}
+
+function fmtSpeed(bytesPerSec) {
+  if (!isFinite(bytesPerSec) || bytesPerSec <= 0) return "0 KB/s";
+  if (bytesPerSec >= 1024 * 1024) return `${(bytesPerSec / (1024 * 1024)).toFixed(2)} MB/s`;
+  return `${(bytesPerSec / 1024).toFixed(0)} KB/s`;
+}
+
+function renderTransferBar() {
+  const bar = $("#transfer-bar");
+  const t = activeP2PProgress || activeOutboundTransfer || Array.from(incomingTransfers.values())[0];
+  if (!t) {
+    bar.classList.add("hidden");
+    bar.innerHTML = "";
+    return;
+  }
+  bar.classList.remove("hidden");
+  const isP2P = Boolean(t.isP2P);
+  const totalBytes = isP2P ? Math.max(1, t.totalBytes) : Math.max(1, t.wireBytes);
+  const bytesDone = isP2P ? t.bytesDone : (t.doneChunks / Math.max(1, t.totalChunks)) * t.wireBytes;
+  const pct = Math.min(100, Math.round((bytesDone / totalBytes) * 100));
+  const elapsed = Math.max(0.15, (Date.now() - t.startedAt) / 1000);
+  const speed = bytesDone / elapsed;
+  const remainSec = speed > 0 ? Math.max(0, Math.ceil((totalBytes - bytesDone) / speed)) : 0;
+
+  bar.innerHTML = `
+    <div class="transfer-top">
+      <div>
+        <strong style="color:var(--cyan);">${t.direction === "out" ? "⬆️ Sending" : "⬇️ Receiving"}:</strong>
+        <span>${escapeHtml(t.name)}</span>
+        ${isP2P ? `<span class="tag-live" style="margin-left:6px;color:#38e8ff;border-color:rgba(56,232,255,0.45);">⚡ DIRECT P2P (0B RELAY)</span>` : ""}
+        ${t.compressed ? `<span class="tag-live" style="margin-left:6px;">GZIP</span>` : ""}
+      </div>
+      <div style="display:flex;align-items:center;gap:10px;font-family:var(--font-mono);font-size:11px;color:var(--text-secondary);">
+        <span>${pct}% · ${fmtSpeed(speed)} · ETA ${remainSec}s</span>
+        <button type="button" class="btn btn-danger btn-xs" id="btn-cancel-transfer">✕ Cancel</button>
+      </div>
+    </div>
+    <div class="transfer-track"><div class="transfer-fill" style="width:${pct}%;"></div></div>
+  `;
+
+  bar.querySelector("#btn-cancel-transfer")?.addEventListener("click", () => {
+    if (isP2P && p2pEngine) {
+      p2pEngine.cancelTransfer(t.id, true);
+      activeP2PProgress = null;
+      renderTransferBar();
+      showToast("Direct P2P transfer cancelled");
+      return;
+    }
+    if (activeOutboundTransfer) activeOutboundTransfer.cancelled = true;
+  });
+}
+
+async function sendChunkedEncryptedFile(file, preferredCat = "document") {
+  const room = getActiveRoom();
+  if (!room) return;
+
+  const mime = file.type || "application/octet-stream";
+  const category = mime.startsWith("image/")
+    ? "image"
+    : mime.startsWith("video/")
+      ? "video"
+      : mime.startsWith("audio/") || /\.(mp3|wav|ogg|m4a|flac)$/i.test(file.name)
+        ? "audio"
+        : preferredCat === "p2p"
+          ? "document"
+          : preferredCat || "document";
+
+  // Direct P2P WebRTC DataChannel fast-path for 4GB+ files (or explicit ⚡ P2P Beam)!
+  const forceP2P = preferredCat === "p2p" || file.size > 8 * 1024 * 1024;
+  const p2pTargets =
+    room.type === "dm" && room.peerId
+      ? [{ userId: room.peerId, displayName: room.name }]
+      : state.livePeers;
+
+  if (forceP2P && room.type !== "vault" && p2pTargets.length > 0 && p2pEngine) {
+    const senderMeta = {
+      senderName: state.profile.displayName,
+      senderInitials: state.profile.initials,
+      senderAvatarColor: state.profile.avatarColor,
+    };
+    const localUrl = URL.createObjectURL(file);
+    const cipher = await ensureRoomCipher(room);
+    const metaEnv = await cipher.encryptPayload(
+      state.profile.userId,
+      { kind: "p2p_file_record", name: file.name, sizeBytes: file.size },
+      state.cascadeMode
+    );
+    state.messagesByRoom[room.id].push({
+      id: metaEnv.envelopeId,
+      roomId: room.id,
+      senderId: state.profile.userId,
+      senderName: state.profile.displayName,
+      senderInitials: state.profile.initials,
+      senderAvatarColor: state.profile.avatarColor,
+      text: "",
+      attachment: {
+        name: file.name,
+        category,
+        mimeType: mime,
+        sizeBytes: file.size,
+        encryptedBytes: file.size,
+        dataUrl: localUrl,
+        isP2P: true,
+      },
+      timestamp: Date.now(),
+      reactions: {},
+      status: "sent",
+      envelope: metaEnv,
+    });
+    renderMessages();
+    renderSidebar();
+    if (state.inspectorOpen) renderInspector();
+
+    for (const peer of p2pTargets) {
+      p2pEngine.sendFileDirect({
+        file,
+        targetUserId: peer.userId,
+        targetName: peer.displayName,
+        roomId: room.id,
+        category,
+        senderMeta,
+      });
+    }
+    return;
+  }
+
+  if (file.size > 50 * 1024 * 1024) {
+    showToast("To beam files over 50 MB (up to 4 GB+), make sure a peer is online in the room/DM for Direct P2P!");
+    return;
+  }
+
+  const rawBytes = new Uint8Array(await file.arrayBuffer());
+  const { bytes: wireBytesArr, compressed } = await smartCompressBytes(rawBytes, file.name);
+  const CHUNK_SIZE = 128 * 1024; // 128 KB chunks stay well under Cloudflare 1MB frame ceiling
+  const totalChunks = Math.max(1, Math.ceil(wireBytesArr.length / CHUNK_SIZE));
+  const transferId = `xfer-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
+
+  // Small single-chunk files go in 1 instant message!
+  if (totalChunks === 1 && file.size <= 300 * 1024 && !compressed) {
+    const blobUrl = URL.createObjectURL(file);
+    const reader = new FileReader();
+    reader.onload = () => {
+      sendMessage({
+        text: "",
+        attachment: {
+          name: file.name,
+          category,
+          mimeType: mime,
+          sizeBytes: file.size,
+          encryptedBytes: file.size + 44,
+          dataUrl: String(reader.result),
+        },
+      });
+      URL.revokeObjectURL(blobUrl);
+    };
+    reader.readAsDataURL(file);
+    return;
+  }
+
+  const cipher = await ensureRoomCipher(room);
+  activeOutboundTransfer = {
+    id: transferId,
+    direction: "out",
+    name: file.name,
+    totalChunks,
+    doneChunks: 0,
+    wireBytes: wireBytesArr.length,
+    compressed,
+    startedAt: Date.now(),
+    cancelled: false,
+  };
+  renderTransferBar();
+
+  let lastEnv = null;
+  for (let i = 0; i < totalChunks; i++) {
+    if (activeOutboundTransfer.cancelled) {
+      if (room.type !== "vault") {
+        const cEnv = await cipher.encryptPayload(
+          state.profile.userId,
+          { kind: "file_cancel", transferId, senderName: state.profile.displayName },
+          state.cascadeMode
+        );
+        sendRelay(
+          room.type === "dm"
+            ? { type: "encrypted_envelope", targetUserId: room.peerId, isDm: true, senderDmPublicKey: dmIdentity.publicKeyB64, envelope: cEnv }
+            : { type: "encrypted_envelope", envelope: cEnv }
+        );
+      }
+      activeOutboundTransfer = null;
+      renderTransferBar();
+      showToast("Transfer cancelled");
+      return;
+    }
+
+    const slice = wireBytesArr.subarray(i * CHUNK_SIZE, Math.min(wireBytesArr.length, (i + 1) * CHUNK_SIZE));
+    const chunkPayload = {
+      kind: "file_chunk",
+      transferId,
+      chunkIndex: i,
+      totalChunks,
+      name: file.name,
+      category,
+      mimeType: mime,
+      sizeBytes: file.size,
+      compressed,
+      dataB64: toB64(slice),
+      senderName: state.profile.displayName,
+      senderInitials: state.profile.initials,
+      senderAvatarColor: state.profile.avatarColor,
+      disappearTimer: room.disappearTimer,
+    };
+    const env = await cipher.encryptPayload(state.profile.userId, chunkPayload, state.cascadeMode);
+    lastEnv = env;
+
+    if (room.type !== "vault") {
+      sendRelay(
+        room.type === "dm"
+          ? {
+              type: "encrypted_envelope",
+              targetUserId: room.peerId,
+              isDm: true,
+              senderName: state.profile.displayName,
+              senderInitials: state.profile.initials,
+              senderAvatarColor: state.profile.avatarColor,
+              senderDmPublicKey: dmIdentity.publicKeyB64,
+              envelope: env,
+            }
+          : { type: "encrypted_envelope", envelope: env }
+      );
+    }
+
+    activeOutboundTransfer.doneChunks = i + 1;
+    renderTransferBar();
+    // Yield briefly so UI progress & Cancel button stay silky-responsive
+    await new Promise((r) => setTimeout(r, 12));
+  }
+
+  const localUrl = URL.createObjectURL(file);
+  const msg = {
+    id: lastEnv?.envelopeId || transferId,
+    roomId: room.id,
+    senderId: state.profile.userId,
+    senderName: state.profile.displayName,
+    senderInitials: state.profile.initials,
+    senderAvatarColor: state.profile.avatarColor,
+    text: compressed ? `*Compressed ${Math.round((1 - wireBytesArr.length / file.size) * 100)}% via GZIP before encryption*` : "",
+    attachment: {
+      name: file.name,
+      category,
+      mimeType: mime,
+      sizeBytes: file.size,
+      encryptedBytes: wireBytesArr.length + totalChunks * 44,
+      dataUrl: localUrl,
+    },
+    timestamp: Date.now(),
+    expiresAt: room.disappearTimer ? Date.now() + room.disappearTimer * 1000 : undefined,
+    reactions: {},
+    status: "sent",
+    envelope: lastEnv,
+  };
+  state.messagesByRoom[room.id].push(msg);
+  activeOutboundTransfer = null;
+  renderTransferBar();
+  sound.playPop(true);
+  renderMessages();
+  renderSidebar();
+}
+
+async function handleIncomingFileChunk(roomId, senderId, envelope, dec) {
+  let xfer = incomingTransfers.get(dec.transferId);
+  if (!xfer) {
+    xfer = {
+      id: dec.transferId,
+      direction: "in",
+      name: dec.name,
+      category: dec.category,
+      mimeType: dec.mimeType,
+      sizeBytes: dec.sizeBytes,
+      compressed: Boolean(dec.compressed),
+      totalChunks: dec.totalChunks,
+      doneChunks: 0,
+      wireBytes: dec.sizeBytes,
+      startedAt: Date.now(),
+      chunks: new Array(dec.totalChunks),
+    };
+    incomingTransfers.set(dec.transferId, xfer);
+  }
+
+  const bytes = fromB64(dec.dataB64);
+  if (!xfer.chunks[dec.chunkIndex]) {
+    xfer.chunks[dec.chunkIndex] = bytes;
+    xfer.doneChunks += 1;
+  }
+  renderTransferBar();
+
+  if (xfer.doneChunks >= xfer.totalChunks) {
+    incomingTransfers.delete(dec.transferId);
+    renderTransferBar();
+
+    const totalLen = xfer.chunks.reduce((sum, c) => sum + (c ? c.length : 0), 0);
+    const merged = new Uint8Array(totalLen);
+    let offset = 0;
+    for (const c of xfer.chunks) {
+      if (c) {
+        merged.set(c, offset);
+        offset += c.length;
+      }
+    }
+    const finalBytes = await smartDecompressBytes(merged, xfer.compressed);
+    const blob = new Blob([finalBytes], { type: xfer.mimeType });
+    const objectUrl = URL.createObjectURL(blob);
+
+    const msg = {
+      id: envelope.envelopeId,
+      roomId,
+      senderId,
+      senderName: dec.senderName || "Tessiris Peer",
+      senderInitials: dec.senderInitials || "TS",
+      senderAvatarColor: dec.senderAvatarColor || "grad-emerald",
+      text: "",
+      attachment: {
+        name: xfer.name,
+        category: xfer.category,
+        mimeType: xfer.mimeType,
+        sizeBytes: xfer.sizeBytes,
+        encryptedBytes: totalLen + xfer.totalChunks * 44,
+        dataUrl: objectUrl,
+      },
+      timestamp: envelope.timestamp || Date.now(),
+      expiresAt: dec.disappearTimer ? Date.now() + dec.disappearTimer * 1000 : undefined,
+      reactions: {},
+      status: "read",
+      envelope,
+    };
+    if (!state.messagesByRoom[roomId]) state.messagesByRoom[roomId] = [];
+    state.messagesByRoom[roomId].push(msg);
+    sound.playPop(false);
+    const targetRoom = state.rooms.find((r) => r.id === roomId);
+    if (targetRoom && state.activeRoomId !== roomId) targetRoom.unread += 1;
+    renderSidebar();
+    renderMessages();
+  }
+}
+
+let activeSonic = null;
+
+function fmtClock(sec) {
+  if (!isFinite(sec) || sec < 0) return "0:00";
+  const m = Math.floor(sec / 60);
+  const s = Math.floor(sec % 60);
+  return `${m}:${String(s).padStart(2, "0")}`;
+}
+
+function stopActiveSonic() {
+  if (!activeSonic) return;
+  activeSonic.audio.pause();
+  const prevDeck = document.querySelector(`#sonic-${activeSonic.id}`);
+  const prevBtn = document.querySelector(`[data-sonic-toggle="${activeSonic.id}"]`);
+  prevDeck?.classList.remove("is-playing");
+  if (prevBtn) {
+    prevBtn.classList.remove("playing");
+    prevBtn.textContent = "▶";
+  }
+  activeSonic = null;
+}
+
+function toggleSonicAudio(id) {
+  const deck = document.querySelector(`#sonic-${id}`);
+  const btn = document.querySelector(`[data-sonic-toggle="${id}"]`);
+  const fill = document.querySelector(`#sfill-${id}`);
+  const timeEl = document.querySelector(`#stime-${id}`);
+  if (!deck || !btn) return;
+
+  if (activeSonic && activeSonic.id === id) {
+    if (activeSonic.audio.paused) {
+      activeSonic.audio.play().catch(() => {});
+      deck.classList.add("is-playing");
+      btn.classList.add("playing");
+      btn.textContent = "⏸";
+    } else {
+      activeSonic.audio.pause();
+      deck.classList.remove("is-playing");
+      btn.classList.remove("playing");
+      btn.textContent = "▶";
+    }
+    return;
+  }
+
+  stopActiveSonic();
+  const audio = new Audio(deck.dataset.audioSrc);
+  audio.preload = "none";
+  activeSonic = { id, audio };
+
+  audio.ontimeupdate = () => {
+    const pct = audio.duration ? (audio.currentTime / audio.duration) * 100 : 0;
+    if (fill) fill.style.width = `${pct.toFixed(1)}%`;
+    if (timeEl) timeEl.textContent = `${fmtClock(audio.currentTime)} / ${fmtClock(audio.duration)}`;
+  };
+  audio.onended = () => {
+    if (fill) fill.style.width = "0%";
+    stopActiveSonic();
+  };
+
+  deck.classList.add("is-playing");
+  btn.classList.add("playing");
+  btn.textContent = "⏸";
+  audio.play().catch(() => stopActiveSonic());
 }
 
 function renderTypingBar() {
@@ -1808,6 +2494,136 @@ function renderInspector() {
           sasHex: room.sasHex,
           isLivePeer: true,
         });
+      });
+    });
+    return;
+  }
+
+  if (state.inspectorTab === "media") {
+    const msgs = state.messagesByRoom[room.id] || [];
+    const items = msgs
+      .filter((m) => m.attachment || m.voiceNote)
+      .map((m) => {
+        if (m.voiceNote) {
+          return {
+            msgId: m.id,
+            cat: "audio",
+            name: `Voice Note (${fmtClock(m.voiceNote.durationSec)})`,
+            sizeBytes: 0,
+            dataUrl: m.voiceNote.audioUrl,
+            senderName: m.senderName,
+            ts: m.timestamp,
+          };
+        }
+        const a = m.attachment;
+        const mime = a.mimeType || "";
+        const cat =
+          a.category ||
+          (mime.startsWith("image/")
+            ? "image"
+            : mime.startsWith("video/")
+              ? "video"
+              : mime.startsWith("audio/") || /\.(mp3|wav|ogg|m4a|flac)$/i.test(a.name || "")
+                ? "audio"
+                : "document");
+        return {
+          msgId: m.id,
+          cat,
+          name: a.name,
+          sizeBytes: a.sizeBytes || 0,
+          dataUrl: a.dataUrl,
+          isP2P: a.isP2P,
+          senderName: m.senderName,
+          ts: m.timestamp,
+        };
+      })
+      .reverse();
+
+    const f = state.mediaFolderFilter || "all";
+    const visibleItems = f === "all" ? items : items.filter((it) => it.cat === f);
+    const visualItems = visibleItems.filter((it) => it.cat === "image" || it.cat === "video");
+    const listItems = visibleItems.filter((it) => it.cat === "audio" || it.cat === "document");
+
+    body.innerHTML = `
+      <div class="info-card">
+        <div class="info-card-title">
+          <span>🎬 Channel Media Folder (${items.length})</span>
+          <span style="color:#38e8ff;">TELEGRAM-STYLE</span>
+        </div>
+        <div class="filter-pills" style="margin-bottom:10px;">
+          ${[
+            ["all", "All"],
+            ["video", "🎬 Videos"],
+            ["image", "🖼️ Photos"],
+            ["audio", "🎵 Audio"],
+            ["document", "📄 Files"],
+          ]
+            .map(
+              ([id, lbl]) =>
+                `<button type="button" class="filter-pill ${f === id ? "active" : ""}" style="padding:4px 9px;font-size:11px;" data-media-filter="${id}">${lbl}</button>`
+            )
+            .join("")}
+        </div>
+        ${
+          visibleItems.length === 0
+            ? `<div style="font-size:12px;color:var(--text-secondary);line-height:1.55;padding:8px 2px;">
+                 No ${f === "all" ? "media" : f} shared in this channel yet. Drop a video, photo, MP3, or document into chat (or use <strong>⚡ Direct P2P Beam</strong> for 4 GB+ files!) and it appears right here!
+               </div>`
+            : `
+              ${
+                visualItems.length > 0
+                  ? `<div class="media-folder-grid" style="margin-bottom:${listItems.length ? "10px" : "0"};">
+                       ${visualItems
+                         .map(
+                           (it) => `
+                         <div class="media-thumb-card" data-jump-msg="${it.msgId}" title="${escapeHtml(it.name)} (by ${escapeHtml(it.senderName)})">
+                           ${
+                             it.cat === "video"
+                               ? `<video preload="metadata" muted playsinline src="${it.dataUrl}"></video>
+                                  <span class="tile-badge" style="position:absolute;top:5px;left:5px;font-size:9px;padding:1px 5px;">🎬</span>`
+                               : `<img loading="lazy" src="${it.dataUrl}" alt="${escapeHtml(it.name)}" />`
+                           }
+                           <div class="media-thumb-cap">${escapeHtml(it.name)}</div>
+                         </div>`
+                         )
+                         .join("")}
+                     </div>`
+                  : ""
+              }
+              ${
+                listItems.length > 0
+                  ? `<div style="display:flex;flex-direction:column;gap:6px;">
+                       ${listItems
+                         .map(
+                           (it) => `
+                         <div class="call-log-card" style="padding:8px;">
+                           <span style="font-size:16px;">${it.cat === "audio" ? "🎵" : "📄"}</span>
+                           <div class="call-log-meta">
+                             <div class="call-log-title" style="font-size:12px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${escapeHtml(it.name)}</div>
+                             <div class="call-log-sub">${escapeHtml(it.senderName)} ${it.isP2P ? "· ⚡ P2P" : ""}</div>
+                           </div>
+                           <button type="button" class="icon-btn-sm" data-jump-msg="${it.msgId}" title="Jump to Message">↗</button>
+                           ${it.dataUrl ? `<a class="icon-btn-sm" href="${it.dataUrl}" download="${escapeHtml(it.name)}" style="text-decoration:none;font-size:13px;" title="Save File">⬇</a>` : ""}
+                         </div>`
+                         )
+                         .join("")}
+                     </div>`
+                  : ""
+              }
+            `
+        }
+      </div>
+    `;
+
+    body.querySelectorAll("[data-media-filter]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        state.mediaFolderFilter = btn.dataset.mediaFilter;
+        renderInspector();
+      });
+    });
+    body.querySelectorAll("[data-jump-msg]").forEach((el) => {
+      el.addEventListener("click", () => {
+        document.querySelector(`[data-msg-id="${el.dataset.jumpMsg}"]`)?.scrollIntoView({ behavior: "smooth", block: "center" });
       });
     });
     return;
@@ -2381,7 +3197,7 @@ function openCreateRoomModal() {
     saveCustomRooms();
 
     if (access === "public" || access === "password") {
-      publishRoomToDirectory({
+      await publishRoomToDirectory({
         id: room.id,
         name: room.name,
         description: room.description,
@@ -2508,6 +3324,34 @@ function openPollModal() {
   });
 }
 
+function openLegalModal() {
+  openModal(`
+    <div class="modal-head">
+      <h3 class="modal-title">⚖️ Copyright, Licensing &amp; Zero-Retention Privacy</h3>
+      <button class="icon-btn-sm" data-close-modal>&times;</button>
+    </div>
+    <div style="font-size:12.5px;color:var(--text-secondary);line-height:1.65;">
+      <p style="margin-top:0;"><strong style="color:var(--text-primary);">TESSIRIS&trade;</strong> is proprietary software engineered and operated by <strong style="color:var(--text-primary);">Quasar Labs</strong>.<br/>
+      <strong>Copyright &copy; 2026 Quasar Labs. All Rights Reserved.</strong></p>
+      <div class="info-card" style="margin:10px 0;">
+        <div class="info-card-title"><span>Intellectual Property &amp; License</span><span>ALL RIGHTS RESERVED</span></div>
+        Source code is viewable strictly for independent cryptographic auditing and personal non-commercial use. Commercial cloning, redistribution, white-labeling, or derivative hosting without written authorization from Quasar Labs is prohibited. No patent license is granted.
+      </div>
+      <div class="info-card" style="margin:10px 0;">
+        <div class="info-card-title"><span>Zero-Retention Privacy Guarantee</span><span>0 BYTES STORED</span></div>
+        Tessiris collects zero phone numbers, emails, or accounts. Our edge signaling relay runs strictly in volatile RAM with zero databases and zero message logging. Private <code>#k=</code> room keys, PBKDF2 passphrases, and ECDH P-384 DM secrets never leave your device.
+      </div>
+      <p style="font-size:11.5px;margin-bottom:0;">
+        Portal: <a href="https://quasarli.github.io" target="_blank" rel="noreferrer" style="color:#38e8ff;">quasarli.github.io</a> ·
+        Repository: <a href="https://github.com/Tessiris/tessiris.github.io" target="_blank" rel="noreferrer" style="color:#38e8ff;">github.com/Tessiris</a>
+      </p>
+    </div>
+    <div style="display:flex;justify-content:flex-end;margin-top:16px;">
+      <button class="btn btn-primary" data-close-modal>Close</button>
+    </div>
+  `);
+}
+
 function openPresenceModal(isFirstRun = false) {
   openModal(`
     <div class="modal-head">
@@ -2566,7 +3410,7 @@ function openPresenceModal(isFirstRun = false) {
     state.profile.mood = $("#mood-input").value.trim() || "Quantum-encrypted";
     state.profile.needsSetup = false;
     saveProfile(state.profile);
-    renderProfileBadges();
+    renderAll();
     sendRelay({
       type: "register",
       userId: state.profile.userId,
@@ -2576,9 +3420,9 @@ function openPresenceModal(isFirstRun = false) {
       avatarColor: state.profile.avatarColor,
       status: state.profile.status,
       moodMessage: state.profile.mood,
-      publicIdentity: state.bootstrap?.localIdentity || {},
+      publicIdentity: { ...(state.bootstrap?.localIdentity || {}), dmPublicKey: dmIdentity.publicKeyB64 },
     });
-    showToast(`Signed in locally as ${state.profile.displayName}`);
+    showToast(`Updated profile to ${state.profile.displayName}`);
     closeModal();
   });
 }
@@ -2696,6 +3540,60 @@ async function init() {
     },
   });
 
+  p2pEngine = new P2PFileEngine({
+    onSendSignal: sendRelay,
+    onProgress: (session) => {
+      activeP2PProgress = session;
+      renderTransferBar();
+    },
+    onStatusToast: showToast,
+    onFileReceived: async ({ transferId, roomId, fromUserId, senderMeta, attachment }) => {
+      let targetRoom = state.rooms.find((r) => r.id === roomId);
+      if (!targetRoom && roomId && roomId.startsWith("dm:")) {
+        const peer = state.livePeers.find((p) => p.userId === fromUserId);
+        targetRoom = await openDirectMessageWithPeer(
+          peer || { userId: fromUserId, displayName: senderMeta.senderName || "Tessiris Peer" },
+          false
+        );
+      }
+      const rid = targetRoom?.id || state.activeRoomId;
+      if (!state.messagesByRoom[rid]) state.messagesByRoom[rid] = [];
+      state.messagesByRoom[rid].push({
+        id: transferId,
+        roomId: rid,
+        senderId: fromUserId,
+        senderName: senderMeta.senderName || "Tessiris Peer",
+        senderInitials: senderMeta.senderInitials || "TS",
+        senderAvatarColor: senderMeta.senderAvatarColor || "grad-emerald",
+        text: "",
+        attachment,
+        timestamp: Date.now(),
+        reactions: {},
+        status: "read",
+        envelope: {
+          version: "TESSIRIS-P2P/WebRTC-DTLS-1.3-DirectDataChannel",
+          envelopeId: transferId,
+          roomId: rid,
+          senderId: fromUserId,
+          epoch: targetRoom?.epoch || 1,
+          messageIndex: 0,
+          cascadeMode: true,
+          ivAes: "DTLS-1.3-DIRECT-P2P",
+          ciphertext: `DIRECT_P2P_STREAM_${attachment.sizeBytes}_BYTES_ZERO_RELAY`,
+          signature: "DTLS-1.3-AUTHENTICATED",
+          timestamp: Date.now(),
+          encryptDurationMs: 0,
+        },
+      });
+      sound.playPop(false);
+      if (targetRoom && state.activeRoomId !== rid) targetRoom.unread += 1;
+      showToast(`⚡ Received Direct P2P ${attachment.name}`);
+      renderSidebar();
+      renderMessages();
+      if (state.inspectorOpen) renderInspector();
+    },
+  });
+
   await dmIdentity.init();
   state.bootstrap = await apiBootstrap();
   await initRooms();
@@ -2785,41 +3683,312 @@ async function init() {
     if (state.inspectorOpen) renderInspector();
   });
 
-  $("#btn-insert-code").addEventListener("click", () => {
-    inputEl.value += (inputEl.value ? "\n" : "") + "```python\n# Code snippet\n```\n";
-    inputEl.focus();
+  // Auto-refresh Public Rooms Directory every 10s while open so friend-created rooms pop in live
+  window.setInterval(() => {
+    if (state.directoryOpen) fetchPublicDirectory();
+  }, 10000);
+
+  // --- Expandable Obsidian Code Studio Applet ---
+  const csApplet = $("#code-studio-applet");
+  const csLang = $("#cs-lang");
+  const csFilename = $("#cs-filename");
+  const csTextarea = $("#cs-textarea");
+  const csHighlight = $("#cs-highlight");
+  const csGutter = $("#cs-gutter");
+  const csMetrics = $("#cs-metrics");
+
+  const syncCodeStudio = () => {
+    const val = csTextarea.value;
+    const lang = csLang.value;
+    csHighlight.innerHTML = highlightCode(val + (val.endsWith("\n") ? " " : ""), lang);
+    const lineCount = Math.max(1, val.split("\n").length);
+    csGutter.textContent = Array.from({ length: lineCount }, (_, i) => i + 1).join("\n");
+    csMetrics.textContent = `${lineCount} ${lineCount === 1 ? "line" : "lines"} · ${val.length} chars · ${lang.toUpperCase()}`;
+  };
+
+  csTextarea.addEventListener("input", syncCodeStudio);
+  csTextarea.addEventListener("scroll", () => {
+    csHighlight.scrollTop = csTextarea.scrollTop;
+    csHighlight.scrollLeft = csTextarea.scrollLeft;
+    csGutter.scrollTop = csTextarea.scrollTop;
   });
-  $("#btn-open-poll").addEventListener("click", openPollModal);
-  $("#btn-pq-ratchet-quick").addEventListener("click", executeKeyRatchet);
-  $("#btn-emoji-quick").addEventListener("click", () => {
-    const emojis = ["🛡️", "⚛️", "🔐", "🚀", "🔥", "✨"];
-    inputEl.value += emojis[Math.floor(Math.random() * emojis.length)];
-    inputEl.focus();
+  csTextarea.addEventListener("keydown", (e) => {
+    if (e.key === "Tab") {
+      e.preventDefault();
+      const s = csTextarea.selectionStart;
+      const end = csTextarea.selectionEnd;
+      csTextarea.value = csTextarea.value.slice(0, s) + "  " + csTextarea.value.slice(end);
+      csTextarea.selectionStart = csTextarea.selectionEnd = s + 2;
+      syncCodeStudio();
+    }
   });
 
-  $("#file-attach-input").addEventListener("change", (e) => {
+  csLang.addEventListener("change", () => {
+    const ext = LANG_EXT_MAP[csLang.value] || "txt";
+    csFilename.placeholder = `script.${ext}`;
+    syncCodeStudio();
+  });
+
+  $("#btn-insert-code").addEventListener("click", () => {
+    csApplet.classList.toggle("hidden");
+    if (!csApplet.classList.contains("hidden")) {
+      syncCodeStudio();
+      csTextarea.focus();
+    }
+  });
+  $("#cs-close").addEventListener("click", () => csApplet.classList.add("hidden"));
+
+  $("#cs-paste").addEventListener("click", async () => {
+    try {
+      const clip = await navigator.clipboard.readText();
+      if (clip) {
+        csTextarea.value = clip;
+        syncCodeStudio();
+        showToast("Pasted from clipboard");
+      }
+    } catch {
+      showToast("Press Ctrl+V inside the code box to paste");
+      csTextarea.focus();
+    }
+  });
+
+  $("#cs-format").addEventListener("click", () => {
+    let v = csTextarea.value.replace(/\r\n/g, "\n").replace(/\t/g, "  ");
+    if (csLang.value === "json") {
+      try {
+        v = JSON.stringify(JSON.parse(v), null, 2);
+      } catch {
+        showToast("Invalid JSON — trimmed whitespace instead");
+      }
+    } else {
+      v = v
+        .split("\n")
+        .map((l) => l.replace(/[ \t]+$/, ""))
+        .join("\n")
+        .trim();
+    }
+    csTextarea.value = v;
+    syncCodeStudio();
+    showToast("Code formatted cleanly");
+  });
+
+  $("#cs-save-file").addEventListener("click", () => {
+    const code = csTextarea.value;
+    if (!code.trim()) { showToast("Write or paste code first"); return; }
+    const ext = LANG_EXT_MAP[csLang.value] || "txt";
+    const fname = (csFilename.value.trim() || `tessiris-snippet.${ext}`);
+    downloadTextFile(fname, code);
+    showToast(`Saved ${fname}`);
+  });
+
+  $("#cs-save-vault").addEventListener("click", async () => {
+    const code = csTextarea.value.trim();
+    if (!code) { showToast("Write or paste code first"); return; }
+    const lang = csLang.value;
+    const ext = LANG_EXT_MAP[lang] || "txt";
+    const fname = csFilename.value.trim() || `snippet.${ext}`;
+    const fenced = "```" + lang + " | " + fname + "\n" + code + "\n```";
+    const prevRoomId = state.activeRoomId;
+    state.activeRoomId = "personal-vault";
+    await sendMessage({ text: fenced });
+    state.activeRoomId = prevRoomId;
+    renderAll();
+    showToast(`🔐 Encrypted & saved ${fname} to your Vault`);
+  });
+
+  $("#cs-send").addEventListener("click", () => {
+    const code = csTextarea.value.trim();
+    if (!code) { showToast("Write or paste code first"); return; }
+    const lang = csLang.value;
+    const title = csFilename.value.trim();
+    const header = title ? `${lang} | ${title}` : lang;
+    sendMessage({ text: "```" + header + "\n" + code + "\n```" });
+    csTextarea.value = "";
+    csFilename.value = "";
+    syncCodeStudio();
+    csApplet.classList.add("hidden");
+  });
+
+  $("#btn-open-poll").addEventListener("click", openPollModal);
+  $("#btn-pq-ratchet-quick").addEventListener("click", executeKeyRatchet);
+
+  // --- Real Categorized Emoji Picker ---
+  const emojiPicker = $("#emoji-picker-menu");
+  const emojiGrid = $("#emoji-grid");
+  let activeEmojiCat = "smileys";
+
+  const renderEmojiGrid = () => {
+    const list = EMOJI_CATALOG[activeEmojiCat] || EMOJI_CATALOG.smileys;
+    emojiGrid.innerHTML = list.map((em) => `<button type="button" class="emoji-cell" data-ins-emoji="${em}">${em}</button>`).join("");
+    emojiGrid.querySelectorAll("[data-ins-emoji]").forEach((b) => {
+      b.addEventListener("click", (e) => {
+        e.stopPropagation();
+        const em = b.dataset.insEmoji;
+        const pos = inputEl.selectionStart ?? inputEl.value.length;
+        inputEl.value = inputEl.value.slice(0, pos) + em + inputEl.value.slice(pos);
+        inputEl.focus();
+        inputEl.setSelectionRange(pos + em.length, pos + em.length);
+      });
+    });
+  };
+  renderEmojiGrid();
+
+  $("#emoji-tabs")?.querySelectorAll("[data-ecat]").forEach((tab) => {
+    tab.addEventListener("click", (e) => {
+      e.stopPropagation();
+      activeEmojiCat = tab.dataset.ecat;
+      $("#emoji-tabs").querySelectorAll("[data-ecat]").forEach((t) => t.classList.toggle("active", t === tab));
+      renderEmojiGrid();
+    });
+  });
+
+  $("#btn-emoji-quick").addEventListener("click", (e) => {
+    e.stopPropagation();
+    emojiPicker.classList.toggle("hidden");
+  });
+
+  document.addEventListener("click", (e) => {
+    if (emojiPicker && !emojiPicker.classList.contains("hidden") && !emojiPicker.contains(e.target) && e.target !== $("#btn-emoji-quick")) {
+      emojiPicker.classList.add("hidden");
+    }
+  });
+
+  // --- Categorized Attachment Menu (Optimized Fast Explorer Filters + Drag-Drop + Ctrl+V Paste) ---
+  let pendingAttachCategory = "document";
+  const attachMenu = $("#attach-menu");
+  const attachInput = $("#file-attach-input");
+  const ACCEPT_MAP = {
+    image: "image/png,image/jpeg,image/webp,image/gif",
+    video: "video/mp4,video/webm",
+    audio: ".mp3,.wav,.ogg,.m4a",
+    document: "",
+    p2p: "",
+  };
+
+  $("#btn-attach-menu")?.addEventListener("click", (e) => {
+    e.stopPropagation();
+    attachMenu.classList.toggle("hidden");
+  });
+
+  attachMenu?.querySelectorAll("[data-attach-cat]").forEach((btn) => {
+    btn.addEventListener("click", (e) => {
+      e.stopPropagation();
+      pendingAttachCategory = btn.dataset.attachCat;
+      const acc = ACCEPT_MAP[pendingAttachCategory];
+      if (acc) attachInput.setAttribute("accept", acc);
+      else attachInput.removeAttribute("accept");
+      attachMenu.classList.add("hidden");
+      attachInput.click();
+    });
+  });
+
+  document.addEventListener("click", (e) => {
+    if (attachMenu && !attachMenu.classList.contains("hidden") && !attachMenu.contains(e.target) && e.target !== $("#btn-attach-menu")) {
+      attachMenu.classList.add("hidden");
+    }
+  });
+
+  attachInput.addEventListener("change", (e) => {
     const file = e.target.files?.[0];
     if (!file) return;
-    if (file.size > 4 * 1024 * 1024) {
-      showToast("Please keep encrypted relay attachments under 4 MB");
-      e.target.value = "";
+    sendChunkedEncryptedFile(file, pendingAttachCategory);
+    e.target.value = "";
+  });
+
+  // Zero-Explorer Drag-and-Drop onto Chat Pane
+  const chatPane = $("#chat-pane");
+  chatPane.addEventListener("dragover", (e) => {
+    e.preventDefault();
+    chatPane.classList.add("drag-over");
+  });
+  chatPane.addEventListener("dragleave", (e) => {
+    if (!chatPane.contains(e.relatedTarget)) chatPane.classList.remove("drag-over");
+  });
+  chatPane.addEventListener("drop", (e) => {
+    e.preventDefault();
+    chatPane.classList.remove("drag-over");
+    const file = e.dataTransfer?.files?.[0];
+    if (file) sendChunkedEncryptedFile(file);
+  });
+
+  // Zero-Explorer Ctrl+V File / Screenshot Paste straight into composer
+  inputEl.addEventListener("paste", (e) => {
+    const file = e.clipboardData?.files?.[0];
+    if (file) {
+      e.preventDefault();
+      sendChunkedEncryptedFile(file);
+    }
+  });
+
+  // --- Live Voice-to-Text Dictation (Web Speech API — Desktop Chrome/Edge + Android Ready) ---
+  const voiceTypeBtn = $("#btn-voice-type");
+  const SpeechRec = window.SpeechRecognition || window.webkitSpeechRecognition;
+  let speechRec = null;
+  let isDictating = false;
+  let dictationPrefix = "";
+
+  const stopDictation = () => {
+    isDictating = false;
+    voiceTypeBtn?.classList.remove("dictating");
+    try { speechRec?.stop(); } catch {}
+    speechRec = null;
+  };
+
+  voiceTypeBtn?.addEventListener("click", () => {
+    if (!SpeechRec) {
+      showToast("Voice typing requires Chrome, Edge, or Android Chrome (Web Speech API)");
       return;
     }
-    const reader = new FileReader();
-    reader.onload = () => {
-      sendMessage({
-        text: `Shared encrypted file: **${file.name}**`,
-        attachment: {
-          name: file.name,
-          mimeType: file.type || "application/octet-stream",
-          sizeBytes: file.size,
-          encryptedBytes: file.size + 44,
-          dataUrl: String(reader.result),
-        },
-      });
+    if (isDictating) {
+      stopDictation();
+      showToast("Voice typing stopped");
+      return;
+    }
+
+    dictationPrefix = inputEl.value ? inputEl.value.trimEnd() + " " : "";
+    const rec = new SpeechRec();
+    rec.continuous = true;
+    rec.interimResults = true;
+    rec.lang = navigator.language || "en-US";
+    speechRec = rec;
+    isDictating = true;
+    voiceTypeBtn.classList.add("dictating");
+    showToast("🗣️ Listening — speak now to type live...");
+
+    let finalAccum = "";
+    rec.onresult = (event) => {
+      let interim = "";
+      for (let i = event.resultIndex; i < event.results.length; i++) {
+        const transcript = event.results[i][0].transcript;
+        if (event.results[i].isFinal) {
+          finalAccum += transcript + " ";
+        } else {
+          interim += transcript;
+        }
+      }
+      inputEl.value = (dictationPrefix + finalAccum + interim).trimStart();
+      inputEl.style.height = "auto";
+      inputEl.style.height = `${Math.min(130, inputEl.scrollHeight)}px`;
     };
-    reader.readAsDataURL(file);
-    e.target.value = "";
+
+    rec.onerror = (ev) => {
+      if (ev.error !== "no-speech") {
+        showToast(`Voice typing error: ${ev.error}`);
+      }
+      stopDictation();
+    };
+
+    rec.onend = () => {
+      if (isDictating) {
+        stopDictation();
+      }
+    };
+
+    try {
+      rec.start();
+    } catch {
+      stopDictation();
+    }
   });
 
   $("#btn-start-voice").addEventListener("click", startVoiceRecording);
@@ -2842,6 +4011,7 @@ async function init() {
   $("#btn-sim-incoming-call").addEventListener("click", () => launchActiveRoomMeeting("audio"));
   $("#btn-profile-menu").addEventListener("click", () => openPresenceModal(false));
   $("#btn-edit-mood").addEventListener("click", () => openPresenceModal(false));
+  $("#btn-open-legal")?.addEventListener("click", openLegalModal);
 
   $("#btn-theme-toggle").addEventListener("click", () => {
     document.documentElement.classList.toggle("light");

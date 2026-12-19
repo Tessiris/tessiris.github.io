@@ -1124,9 +1124,9 @@ html, body {
 
 .inspector-tabs {
   display: grid;
-  grid-template-columns: repeat(4, 1fr);
-  gap: 4px;
-  padding: 8px 10px;
+  grid-template-columns: repeat(5, 1fr);
+  gap: 3px;
+  padding: 8px 8px;
   border-bottom: 1px solid var(--border-subtle);
 }
 .tab-btn {
@@ -1934,6 +1934,593 @@ html.light .mono-box { background: #0f172a; color: #e2e8f0; }
   .composer-dock::before {
     animation: none !important;
   }
+}
+
+/* ============================================================================
+   Categorized Encrypted Attachment Picker Menu (Antigravity / Gemini Style)
+   ============================================================================ */
+.composer-dock {
+  overflow: visible !important;
+}
+
+.attach-menu {
+  position: absolute;
+  left: 0;
+  bottom: 52px;
+  width: 248px;
+  padding: 8px;
+  border-radius: 16px;
+  border: 1px solid var(--border-strong);
+  box-shadow: 0 20px 50px rgba(0, 0, 0, 0.58), 0 0 24px rgba(56, 232, 255, 0.14);
+  z-index: 45;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  animation: msgIn 0.15s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.attach-menu-title {
+  font-size: 10px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  color: var(--cyan);
+  padding: 4px 8px 6px;
+}
+
+.attach-menu-item {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  padding: 8px 9px;
+  border-radius: 11px;
+  border: 1px solid transparent;
+  background: transparent;
+  color: var(--text-primary);
+  text-align: left;
+  cursor: pointer;
+  transition: all 0.14s ease;
+}
+.attach-menu-item:hover {
+  background: var(--bg-hover);
+  border-color: var(--border-strong);
+  transform: translateX(2px);
+}
+
+.attach-cat-icon {
+  width: 32px;
+  height: 32px;
+  border-radius: 9px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 15px;
+  flex-shrink: 0;
+}
+.attach-cat-name { font-size: 12.5px; font-weight: 600; }
+.attach-cat-sub { font-size: 10.5px; color: var(--text-secondary); margin-top: 1px; }
+
+.attach-video {
+  width: 100%;
+  max-width: 340px;
+  max-height: 225px;
+  border-radius: 11px;
+  display: block;
+  background: #04070e;
+  border: 1px solid rgba(56, 232, 255, 0.2);
+}
+
+.video-shell {
+  position: relative;
+  border-radius: 12px;
+  overflow: hidden;
+  max-width: 340px;
+  background: #04070e;
+  margin-bottom: 7px;
+  border: 1px solid rgba(56, 232, 255, 0.24);
+}
+
+.video-play-overlay {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: radial-gradient(circle, rgba(5, 8, 15, 0.25), rgba(5, 8, 15, 0.65));
+  cursor: pointer;
+  transition: background 0.18s ease;
+}
+.video-play-overlay:hover {
+  background: radial-gradient(circle, rgba(6, 182, 212, 0.2), rgba(5, 8, 15, 0.55));
+}
+
+.video-play-orb {
+  width: 52px;
+  height: 52px;
+  border-radius: 999px;
+  border: 1.5px solid rgba(56, 232, 255, 0.75);
+  background: rgba(5, 12, 24, 0.78);
+  color: #38e8ff;
+  font-size: 20px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding-left: 3px;
+  box-shadow: 0 0 24px rgba(56, 232, 255, 0.45);
+  backdrop-filter: blur(8px);
+  transition: transform 0.16s ease;
+}
+.video-play-overlay:hover .video-play-orb { transform: scale(1.1); }
+
+/* Futuristic Sonic Audio / MP3 Deck */
+.sonic-deck {
+  min-width: 268px;
+  max-width: 330px;
+  padding: 10px 12px;
+  border-radius: 13px;
+  background: linear-gradient(135deg, rgba(6, 18, 34, 0.88), rgba(15, 23, 42, 0.82));
+  border: 1px solid rgba(56, 232, 255, 0.28);
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-bottom: 6px;
+}
+
+.sonic-top {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.sonic-play-btn {
+  width: 38px;
+  height: 38px;
+  border-radius: 999px;
+  border: 1px solid rgba(56, 232, 255, 0.65);
+  background: linear-gradient(135deg, rgba(6, 182, 212, 0.25), rgba(16, 185, 129, 0.25));
+  color: #38e8ff;
+  font-size: 14px;
+  font-weight: 700;
+  cursor: pointer;
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  transition: all 0.16s ease;
+}
+.sonic-play-btn:hover { box-shadow: 0 0 18px rgba(56, 232, 255, 0.5); transform: scale(1.06); }
+.sonic-play-btn.playing {
+  background: linear-gradient(135deg, #06b6d4, #10b981);
+  color: #031018;
+  box-shadow: 0 0 22px rgba(52, 211, 153, 0.55);
+}
+
+.sonic-scrub-track {
+  position: relative;
+  height: 6px;
+  border-radius: 999px;
+  background: rgba(148, 163, 184, 0.22);
+  cursor: pointer;
+  overflow: hidden;
+}
+.sonic-scrub-fill {
+  height: 100%;
+  width: 0%;
+  border-radius: 999px;
+  background: linear-gradient(90deg, #38e8ff, #34d399);
+  box-shadow: 0 0 10px rgba(56, 232, 255, 0.7);
+  transition: width 0.1s linear;
+}
+
+.sonic-eq {
+  display: flex;
+  align-items: flex-end;
+  gap: 2.5px;
+  height: 14px;
+}
+.sonic-eq span {
+  width: 2.5px;
+  height: 4px;
+  border-radius: 99px;
+  background: #38e8ff;
+  opacity: 0.45;
+  transition: height 0.15s ease;
+}
+.sonic-deck.is-playing .sonic-eq span {
+  opacity: 1;
+  animation: eqBounce 0.75s ease-in-out infinite alternate;
+}
+.sonic-deck.is-playing .sonic-eq span:nth-child(2) { animation-delay: 0.15s; }
+.sonic-deck.is-playing .sonic-eq span:nth-child(3) { animation-delay: 0.3s; }
+.sonic-deck.is-playing .sonic-eq span:nth-child(4) { animation-delay: 0.45s; }
+.sonic-deck.is-playing .sonic-eq span:nth-child(5) { animation-delay: 0.2s; }
+
+@keyframes eqBounce {
+  0% { height: 3px; background: #38e8ff; }
+  100% { height: 14px; background: #34d399; }
+}
+
+.doc-vault-card {
+  display: flex;
+  align-items: center;
+  gap: 11px;
+  padding: 9px 11px;
+  border-radius: 12px;
+  background: rgba(5, 10, 20, 0.55);
+  border: 1px solid rgba(56, 232, 255, 0.22);
+  min-width: 245px;
+}
+.doc-ext-badge {
+  width: 38px;
+  height: 38px;
+  border-radius: 10px;
+  background: linear-gradient(135deg, rgba(6, 182, 212, 0.22), rgba(139, 92, 246, 0.26));
+  border: 1px solid rgba(56, 232, 255, 0.38);
+  color: #38e8ff;
+  font-family: var(--font-mono);
+  font-size: 10px;
+  font-weight: 700;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.attach-img {
+  cursor: zoom-in;
+  transition: transform 0.16s ease, box-shadow 0.16s ease;
+}
+.attach-img:hover {
+  transform: scale(1.015);
+  box-shadow: 0 8px 24px rgba(56, 232, 255, 0.22);
+}
+
+/* ============================================================================
+   Syntax Highlighting Tokens (Tokyo-Night / Obsidian-Cyan Palette)
+   ============================================================================ */
+.tok-kw { color: #c084fc; font-weight: 600; }
+.tok-fn { color: #38e8ff; }
+.tok-var { color: #fb923c; }
+.tok-flag { color: #f472b6; }
+.tok-string { color: #34d399; }
+.tok-num { color: #fbbf24; }
+.tok-comment { color: #64748b; font-style: italic; }
+
+.code-lang-pill {
+  padding: 2px 7px;
+  border-radius: 6px;
+  background: rgba(56, 232, 255, 0.14);
+  border: 1px solid rgba(56, 232, 255, 0.32);
+  color: #38e8ff;
+  font-size: 10px;
+  font-weight: 700;
+}
+
+.code-pre {
+  margin: 0;
+  padding: 10px 0 !important;
+  overflow-x: auto;
+  font-family: var(--font-mono);
+  font-size: 12px;
+  line-height: 1.55;
+  color: #e2e8f0;
+}
+
+.code-line {
+  display: flex;
+  padding: 0 12px 0 0;
+}
+.code-line:hover { background: rgba(56, 232, 255, 0.06); }
+.code-ln {
+  min-width: 36px;
+  padding: 0 10px 0 8px;
+  text-align: right;
+  color: #475569;
+  user-select: none;
+  border-right: 1px solid rgba(148, 163, 184, 0.12);
+  margin-right: 10px;
+  flex-shrink: 0;
+}
+.code-src { white-space: pre; }
+
+/* ============================================================================
+   Expandable Obsidian Code Studio Applet
+   ============================================================================ */
+.code-studio {
+  border-top: 1px solid var(--border-strong);
+  background: rgba(6, 10, 20, 0.96);
+  display: flex;
+  flex-direction: column;
+  animation: msgIn 0.18s ease;
+  box-shadow: 0 -14px 36px rgba(0, 0, 0, 0.45);
+}
+
+.code-studio-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 8px 14px;
+  border-bottom: 1px solid var(--border-subtle);
+  flex-wrap: wrap;
+}
+
+.code-studio-left,
+.code-studio-actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.cs-select,
+.cs-filename {
+  height: 28px;
+  padding: 0 9px;
+  border-radius: 8px;
+  border: 1px solid var(--border-subtle);
+  background: var(--bg-elevated);
+  color: var(--text-primary);
+  font-family: var(--font-mono);
+  font-size: 11.5px;
+  outline: none;
+}
+.cs-filename { width: 128px; }
+.cs-select:focus,
+.cs-filename:focus { border-color: var(--cyan); }
+
+.code-studio-editor-wrap {
+  display: flex;
+  height: 210px;
+  min-height: 150px;
+  max-height: 380px;
+  resize: vertical;
+  overflow: hidden;
+  background: #050811;
+}
+
+.code-studio-gutter {
+  width: 44px;
+  padding: 10px 8px;
+  text-align: right;
+  font-family: var(--font-mono);
+  font-size: 12.5px;
+  line-height: 1.55;
+  color: #475569;
+  background: rgba(15, 23, 42, 0.55);
+  border-right: 1px solid rgba(148, 163, 184, 0.14);
+  user-select: none;
+  overflow: hidden;
+  white-space: pre;
+}
+
+.code-studio-stack {
+  position: relative;
+  flex: 1;
+  overflow: hidden;
+}
+
+.code-studio-highlight,
+.code-studio-textarea {
+  position: absolute;
+  inset: 0;
+  margin: 0;
+  padding: 10px 12px;
+  font-family: var(--font-mono);
+  font-size: 12.5px;
+  line-height: 1.55;
+  tab-size: 2;
+  white-space: pre;
+  overflow: auto;
+  border: none;
+  outline: none;
+}
+
+.code-studio-highlight {
+  pointer-events: none;
+  color: #e2e8f0;
+  z-index: 1;
+}
+
+.code-studio-textarea {
+  background: transparent;
+  color: transparent;
+  caret-color: #38e8ff;
+  resize: none;
+  z-index: 2;
+}
+.code-studio-textarea::selection {
+  background: rgba(56, 232, 255, 0.28);
+}
+
+.code-studio-foot {
+  display: flex;
+  justify-content: space-between;
+  padding: 5px 14px;
+  font-size: 10.5px;
+  font-family: var(--font-mono);
+  color: var(--text-muted);
+  border-top: 1px solid var(--border-subtle);
+}
+
+/* ============================================================================
+   Categorized Emoji Picker & Inline Reaction Picker Bar
+   ============================================================================ */
+.emoji-picker {
+  position: absolute;
+  right: 88px;
+  bottom: 52px;
+  width: 288px;
+  padding: 8px;
+  border-radius: 16px;
+  border: 1px solid var(--border-strong);
+  box-shadow: 0 20px 50px rgba(0, 0, 0, 0.6), 0 0 24px rgba(56, 232, 255, 0.14);
+  z-index: 50;
+  animation: msgIn 0.14s ease;
+}
+
+.emoji-tabs {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 4px;
+  padding-bottom: 7px;
+  margin-bottom: 7px;
+  border-bottom: 1px solid var(--border-subtle);
+}
+
+.emoji-tab {
+  padding: 5px;
+  border-radius: 8px;
+  border: 1px solid transparent;
+  background: transparent;
+  font-size: 16px;
+  cursor: pointer;
+}
+.emoji-tab.active {
+  background: var(--bg-active);
+  border-color: var(--border-strong);
+}
+
+.emoji-grid {
+  display: grid;
+  grid-template-columns: repeat(8, 1fr);
+  gap: 3px;
+  max-height: 180px;
+  overflow-y: auto;
+}
+
+.emoji-cell {
+  height: 32px;
+  border-radius: 8px;
+  border: none;
+  background: transparent;
+  font-size: 18px;
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  transition: transform 0.1s ease, background 0.12s ease;
+}
+.emoji-cell:hover { background: var(--bg-hover); transform: scale(1.18); }
+
+.reaction-tray {
+  display: inline-flex;
+  gap: 3px;
+  padding: 4px 6px;
+  margin-top: 5px;
+  border-radius: 999px;
+  background: rgba(7, 12, 24, 0.94);
+  border: 1px solid var(--border-strong);
+  box-shadow: 0 8px 22px rgba(0, 0, 0, 0.45);
+}
+.reaction-tray button {
+  width: 26px;
+  height: 26px;
+  border-radius: 999px;
+  border: none;
+  background: transparent;
+  font-size: 15px;
+  cursor: pointer;
+  transition: transform 0.12s;
+}
+.reaction-tray button:hover { transform: scale(1.25); background: var(--bg-hover); }
+
+.transfer-bar {
+  padding: 10px 16px;
+  border-top: 1px solid var(--border-strong);
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  animation: msgIn 0.15s ease;
+}
+.transfer-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  font-size: 12px;
+}
+.transfer-track {
+  height: 7px;
+  border-radius: 999px;
+  background: rgba(148, 163, 184, 0.2);
+  overflow: hidden;
+}
+.transfer-fill {
+  height: 100%;
+  width: 0%;
+  border-radius: 999px;
+  background: linear-gradient(90deg, #06b6d4, #38e8ff, #34d399);
+  box-shadow: 0 0 12px rgba(56, 232, 255, 0.7);
+  transition: width 0.12s linear;
+}
+
+.chat-pane.drag-over::after {
+  content: "📎 Drop Photo, Video, MP3, or File to Encrypt & Send";
+  position: absolute;
+  inset: 14px;
+  z-index: 60;
+  border-radius: 20px;
+  border: 2px dashed #38e8ff;
+  background: rgba(5, 12, 24, 0.86);
+  backdrop-filter: blur(8px);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-family: var(--font-display);
+  font-size: 18px;
+  font-weight: 700;
+  color: #38e8ff;
+  pointer-events: none;
+}
+
+/* Telegram-Style Channel Media Folder Grid */
+.media-folder-grid {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 8px;
+}
+.media-thumb-card {
+  position: relative;
+  border-radius: 11px;
+  overflow: hidden;
+  border: 1px solid var(--border-subtle);
+  background: #050912;
+  aspect-ratio: 16 / 11;
+  cursor: pointer;
+  transition: transform 0.14s ease, border-color 0.14s ease;
+}
+.media-thumb-card:hover {
+  transform: translateY(-2px);
+  border-color: var(--cyan);
+}
+.media-thumb-card img,
+.media-thumb-card video {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+.media-thumb-cap {
+  position: absolute;
+  inset: auto 0 0 0;
+  padding: 4px 6px;
+  font-size: 10px;
+  font-family: var(--font-mono);
+  background: linear-gradient(transparent, rgba(4, 8, 16, 0.92));
+  color: #e2e8f0;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.icon-btn.dictating {
+  border-color: #34d399;
+  color: #34d399;
+  background: rgba(16, 185, 129, 0.22);
+  box-shadow: 0 0 18px rgba(52, 211, 153, 0.55);
+  animation: statusSonar 1.5s infinite;
 }
 
 @media (max-width: 1140px) {

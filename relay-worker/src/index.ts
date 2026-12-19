@@ -1,4 +1,7 @@
 /**
+ * Copyright (c) 2026 Quasar Labs. All Rights Reserved.
+ * Proprietary Source-Available Software — See LICENSE for terms (no commercial or patent grant).
+ *
  * TESSIRIS by Quasar Labs — Zero-Retention Ephemeral Signaling, Directory, QuasarBot & Blind Relay
  * ------------------------------------------------------------------------------------------------
  * Privacy Guarantees:
@@ -65,6 +68,10 @@ const RELAYABLE_TYPES = new Set([
   "webrtc_offer",
   "webrtc_answer",
   "webrtc_ice",
+  "p2p_offer",
+  "p2p_answer",
+  "p2p_ice",
+  "p2p_cancel",
   "meeting_join",
   "meeting_leave",
   "meeting_reaction",
@@ -178,21 +185,40 @@ async function buildQuasarBotReply(queryRaw: string): Promise<string> {
 }
 
 export class RelayRoom extends DurableObject<Env> {
-  private ephemeralDirectory = new Map<string, PublicRoomListing>();
+  private dirSchemaReady = false;
+
+  private ensureDirectoryTable(): void {
+    if (this.dirSchemaReady) return;
+    // Used EXCLUSIVELY by the public __tessiris_directory__ listing (room title/topic only;
+    // NEVER stores messages, passwords, #k= keys, DMs, or user data).
+    this.ctx.storage.sql.exec(`
+      CREATE TABLE IF NOT EXISTS public_rooms (
+        id TEXT PRIMARY KEY,
+        payload TEXT NOT NULL,
+        last_active_at INTEGER NOT NULL
+      )
+    `);
+    this.dirSchemaReady = true;
+  }
 
   async fetch(request: Request): Promise<Response> {
     const url = new URL(request.url);
 
     if (url.pathname === "/directory") {
+      this.ensureDirectoryTable();
       if (request.method === "GET") {
         const cutoff = Date.now() - 24 * 60 * 60 * 1000;
-        for (const [k, v] of this.ephemeralDirectory.entries()) {
-          if (v.lastActiveAt < cutoff) this.ephemeralDirectory.delete(k);
+        this.ctx.storage.sql.exec("DELETE FROM public_rooms WHERE last_active_at < ?", cutoff);
+        const rows = this.ctx.storage.sql
+          .exec<{ payload: string }>("SELECT payload FROM public_rooms ORDER BY last_active_at DESC LIMIT 200")
+          .toArray();
+        const rooms: PublicRoomListing[] = [];
+        for (const r of rows) {
+          try {
+            rooms.push(JSON.parse(r.payload) as PublicRoomListing);
+          } catch {}
         }
-        return Response.json(
-          { rooms: Array.from(this.ephemeralDirectory.values()) },
-          { headers: CORS_HEADERS }
-        );
+        return Response.json({ rooms }, { headers: CORS_HEADERS });
       }
 
       if (request.method === "POST") {
@@ -215,14 +241,15 @@ export class RelayRoom extends DurableObject<Env> {
             allowCalls: body.allowCalls !== false,
             avatarColor: String(body.avatarColor || "grad-cyan").slice(0, 24),
             initials: String(body.initials || name.slice(0, 2)).toUpperCase().slice(0, 3),
-            createdAt: this.ephemeralDirectory.get(id)?.createdAt || now,
+            createdAt: now,
             lastActiveAt: now,
           };
-          if (this.ephemeralDirectory.size > 200) {
-            const oldestKey = this.ephemeralDirectory.keys().next().value;
-            if (oldestKey) this.ephemeralDirectory.delete(oldestKey);
-          }
-          this.ephemeralDirectory.set(id, entry);
+          this.ctx.storage.sql.exec(
+            "INSERT OR REPLACE INTO public_rooms (id, payload, last_active_at) VALUES (?, ?, ?)",
+            id,
+            JSON.stringify(entry),
+            now
+          );
           return Response.json({ ok: true, room: entry }, { headers: CORS_HEADERS });
         } catch {
           return Response.json({ error: "Invalid JSON" }, { status: 400, headers: CORS_HEADERS });

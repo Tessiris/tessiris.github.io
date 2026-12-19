@@ -1,21 +1,49 @@
-MIT License
+TESSIRIS PROPRIETARY SOURCE-AVAILABLE LICENSE
+Copyright (c) 2026 Quasar Labs. All Rights Reserved.
 
-Copyright (c) 2026 TheRealRickPrime
+NOTICE: This Software and all accompanying source code, cryptographic modules,
+user interface designs, graphics, icons, audio assets, and documentation
+(collectively, the "Software") are the proprietary intellectual property of
+Quasar Labs ("Licensor").
 
-Permission is hereby granted, free of charge, to any person obtaining a copy
-of this software and associated documentation files (the "Software"), to deal
-in the Software without restriction, including without limitation the rights
-to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
-copies of the Software, and to permit persons to whom the Software is
-furnished to do so, subject to the following conditions:
+1. LIMITED INSPECTION & PERSONAL USE GRANT
+   The source code is made publicly viewable solely to enable independent
+   security verification, cryptographic auditing, and personal non-commercial
+   use of the official Tessiris web and desktop applications operated by
+   Quasar Labs.
 
-The above copyright notice and this permission notice shall be included in all
-copies or substantial portions of the Software.
+2. STRICT RESERVATION OF RIGHTS (NO COMMERCIAL OR DERIVATIVE RIGHTS)
+   Except as expressly permitted in Section 1, no right, title, or license is
+   granted to you. Without prior written commercial authorization from Quasar
+   Labs, you may NOT:
+     (a) copy, redistribute, re-host, mirror, or publish the Software or any
+         substantial portion thereof;
+     (b) modify, adapt, translate, or create derivative works or white-label
+         clones of the Software;
+     (c) use the Software, its architecture, or its assets for any commercial
+         product, competing service, paid hosting, or revenue-generating
+         offering; or
+     (d) remove, obscure, or alter any copyright, trademark, or proprietary
+         notice embedded in the Software.
 
-THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
-IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
-FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
-AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
-LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
-OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
-SOFTWARE.
+3. NO PATENT LICENSE
+   Nothing in this License grants, by implication, estoppel, or otherwise, any
+   license or right under any patent, patent application, or patentable
+   invention owned or controlled by Quasar Labs. All patent rights are
+   expressly reserved.
+
+4. TRADEMARKS & BRAND ASSETS
+   "TESSIRIS", "Quasar Labs", the Tessiris Isometric Tesseract Iris emblem,
+   and the Quasar Labs orbital emblem are proprietary trademarks and visual
+   assets of Quasar Labs. See TRADEMARKS.md for brand usage rules.
+
+5. COMMERCIAL LICENSING & INQUIRIES
+   For enterprise deployments, white-label licensing, or partnership inquiries,
+   contact Quasar Labs via https://quasarli.github.io.
+
+6. DISCLAIMER OF WARRANTY & LIMITATION OF LIABILITY
+   THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+   IMPLIED, INCLUDING BUT NOT LIMITED TO WARRANTIES OF MERCHANTABILITY, FITNESS
+   FOR A PARTICULAR PURPOSE, AND NONINFRINGEMENT. IN NO EVENT SHALL QUASAR LABS
+   OR ITS CONTRIBUTORS BE LIABLE FOR ANY CLAIM, DAMAGES, OR OTHER LIABILITY
+   ARISING FROM OR IN CONNECTION WITH THE SOFTWARE OR ITS USE.

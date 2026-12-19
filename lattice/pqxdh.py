@@ -1,5 +1,8 @@
 """
-Lattice PQXDH-v2 Enhanced Post-Quantum Cryptography Engine
+Copyright (c) 2026 Quasar Labs. All Rights Reserved.
+Proprietary Source-Available Software — See LICENSE for terms (no commercial or patent grant).
+
+Tessiris PQXDH-v2 Enhanced Post-Quantum Cryptography Engine
 ----------------------------------------------------------
 Combines:
   - NIST FIPS 203 ML-KEM-768 (Module-Lattice KEM, 1184B pub / 1088B ct / 32B ss)

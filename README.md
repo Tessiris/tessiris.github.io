@@ -28,7 +28,12 @@ python sync_pages.py
 python build_exe.py
 ```
 
-## 3. Run Locally & Verify Cryptography
+## 4. Copyright, Trademarks & Privacy
+
+- **Copyright &copy; 2026 Quasar Labs. All Rights Reserved.**
+- Licensed under the **Tessiris Proprietary Source-Available License** ([LICENSE](./LICENSE)) — publicly auditable for cryptographic verification; no commercial, redistribution, or patent license granted without written consent from Quasar Labs.
+- Brand & visual mark guidelines: [TRADEMARKS.md](./TRADEMARKS.md)
+- Zero-retention architecture specification: [PRIVACY.md](./PRIVACY.md)
 
 ```powershell
 cd D:\EncryptedVideoChat

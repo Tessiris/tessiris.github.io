@@ -1,4 +1,7 @@
 """
+Copyright (c) 2026 Quasar Labs. All Rights Reserved.
+Proprietary Source-Available Software — See LICENSE for terms (no commercial or patent grant).
+
 NIST FIPS 203 ML-KEM-768 (Module-Lattice-Based Key Encapsulation Mechanism)
 ---------------------------------------------------------------------------
 100% spec-compliant implementation of ML-KEM-768 (NIST Security Category 3)
