@@ -3033,46 +3033,29 @@ html.light .tab-count-dot {
 }
 
 /* ============================================================================
-   Mystical Subtle Fuchsia / Amethyst Inner Ambient Glow (Top Bar Idle Controls)
-   Crisp, low-key steady breathing inside unselected header & top action buttons
+   Mystical Continuous Fuchsia / Amethyst Inner Mist (Top Bar Idle Controls)
+   Silky, unbroken ambient nebula drifting strictly INSIDE unselected buttons
+   (Zero pulsing, zero border override — borders remain clean for turquoise beams)
    ============================================================================ */
-@keyframes mysticalInnerGlow {
-  0%, 100% {
-    box-shadow:
-      inset 0 0 10px rgba(217, 70, 239, 0.14),
-      inset 0 1px 0 rgba(240, 171, 252, 0.18),
-      0 0 6px rgba(168, 85, 247, 0.06);
-    border-color: rgba(217, 70, 239, 0.25);
+@keyframes mysticalMistDrift {
+  0% {
+    background-position: 12% 28%, 88% 72%;
+  }
+  25% {
+    background-position: 78% 20%, 22% 80%;
   }
   50% {
-    box-shadow:
-      inset 0 0 18px rgba(217, 70, 239, 0.28),
-      inset 0 0 7px rgba(139, 92, 246, 0.24),
-      inset 0 1px 0 rgba(240, 171, 252, 0.32),
-      0 0 11px rgba(192, 38, 211, 0.14);
-    border-color: rgba(232, 121, 249, 0.42);
+    background-position: 88% 76%, 14% 24%;
+  }
+  75% {
+    background-position: 20% 82%, 82% 18%;
+  }
+  100% {
+    background-position: 12% 28%, 88% 72%;
   }
 }
 
-@keyframes mysticalInnerGlowLight {
-  0%, 100% {
-    box-shadow:
-      inset 0 0 9px rgba(162, 28, 175, 0.08),
-      inset 0 1px 0 rgba(255, 255, 255, 0.7),
-      0 1px 4px rgba(126, 34, 206, 0.06);
-    border-color: rgba(147, 51, 234, 0.24);
-  }
-  50% {
-    box-shadow:
-      inset 0 0 16px rgba(192, 38, 211, 0.18),
-      inset 0 0 6px rgba(126, 34, 206, 0.14),
-      inset 0 1px 0 rgba(255, 255, 255, 0.85),
-      0 2px 9px rgba(162, 28, 175, 0.14);
-    border-color: rgba(162, 28, 175, 0.44);
-  }
-}
-
-/* Target top bar main buttons + Show Members button + unselected top Inspector tabs */
+/* Continuous misty fuchsia-violet interior on unselected top buttons (no border change, no pulse) */
 .chat-header-actions .icon-btn:not(.active):not(:hover),
 .chat-header-actions .btn:not(.active):not(:hover),
 .chat-header-actions .timer-select:not(:focus):not(:hover),
@@ -3080,13 +3063,15 @@ html.light .tab-count-dot {
 #btn-hdr-members:not(.active):not(:hover),
 #btn-open-safety-modal:not(.active):not(:hover),
 .inspector-tabs .tab-btn:not(.active):not(:hover) {
-  background-image: radial-gradient(
-    ellipse at 50% 42%,
-    rgba(217, 70, 239, 0.16) 0%,
-    rgba(139, 92, 246, 0.09) 55%,
-    transparent 100%
-  );
-  animation: mysticalInnerGlow 4.4s ease-in-out infinite;
+  background-image:
+    radial-gradient(68% 68% at 32% 35%, rgba(217, 70, 239, 0.22) 0%, rgba(192, 38, 211, 0.08) 48%, transparent 78%),
+    radial-gradient(72% 72% at 70% 68%, rgba(139, 92, 246, 0.22) 0%, rgba(124, 58, 237, 0.07) 52%, transparent 80%);
+  background-size: 210% 210%, 210% 210%;
+  background-repeat: no-repeat;
+  box-shadow:
+    inset 0 0 13px rgba(192, 38, 211, 0.16),
+    inset 0 0 6px rgba(139, 92, 246, 0.12);
+  animation: mysticalMistDrift 13s linear infinite;
 }
 
 /* Crisp selected state for top toggle buttons */
@@ -3098,25 +3083,25 @@ html.light .tab-count-dot {
   box-shadow: 0 0 14px var(--beam-glow), inset 0 0 10px var(--spotlight-a);
 }
 
-/* Organic staggered phase so the top controls shimmer smoothly instead of flashing together */
+/* Staggered phase offsets so each button's inner mist flows independently */
 .chat-header-actions > :nth-child(1),
 .header-actions-mini > :nth-child(1),
 .inspector-tabs > :nth-child(1) { animation-delay: 0s; }
 .chat-header-actions > :nth-child(2),
 .header-actions-mini > :nth-child(2),
-.inspector-tabs > :nth-child(2) { animation-delay: 0.65s; }
+.inspector-tabs > :nth-child(2) { animation-delay: -2.4s; }
 .chat-header-actions > :nth-child(3),
 .header-actions-mini > :nth-child(3),
-.inspector-tabs > :nth-child(3) { animation-delay: 1.3s; }
+.inspector-tabs > :nth-child(3) { animation-delay: -4.8s; }
 .chat-header-actions > :nth-child(4),
-.inspector-tabs > :nth-child(4) { animation-delay: 1.95s; }
+.inspector-tabs > :nth-child(4) { animation-delay: -7.2s; }
 .chat-header-actions > :nth-child(5),
-.inspector-tabs > :nth-child(5) { animation-delay: 2.6s; }
-.chat-header-actions > :nth-child(6) { animation-delay: 3.25s; }
-#btn-hdr-members { animation-delay: 0.9s; }
-#btn-open-safety-modal { animation-delay: 2.1s; }
+.inspector-tabs > :nth-child(5) { animation-delay: -9.6s; }
+.chat-header-actions > :nth-child(6) { animation-delay: -11.2s; }
+#btn-hdr-members { animation-delay: -3.5s; }
+#btn-open-safety-modal { animation-delay: -6.5s; }
 
-/* Light mode tuned mystical amethyst inner ambience — clean & legible */
+/* Light mode tuned continuous orchid-amethyst inner mist — crisp, subtle & legible */
 html.light .chat-header-actions .icon-btn:not(.active):not(:hover),
 html.light .chat-header-actions .btn:not(.active):not(:hover),
 html.light .chat-header-actions .timer-select:not(:focus):not(:hover),
@@ -3124,13 +3109,15 @@ html.light .header-actions-mini .icon-btn:not(.active):not(:hover),
 html.light #btn-hdr-members:not(.active):not(:hover),
 html.light #btn-open-safety-modal:not(.active):not(:hover),
 html.light .inspector-tabs .tab-btn:not(.active):not(:hover) {
-  background-image: radial-gradient(
-    ellipse at 50% 42%,
-    rgba(192, 38, 211, 0.11) 0%,
-    rgba(126, 34, 206, 0.06) 58%,
-    transparent 100%
-  );
-  animation: mysticalInnerGlowLight 4.4s ease-in-out infinite;
+  background-image:
+    radial-gradient(68% 68% at 32% 35%, rgba(192, 38, 211, 0.14) 0%, rgba(162, 28, 175, 0.05) 50%, transparent 78%),
+    radial-gradient(72% 72% at 70% 68%, rgba(124, 58, 237, 0.13) 0%, rgba(109, 40, 217, 0.04) 52%, transparent 80%);
+  background-size: 210% 210%, 210% 210%;
+  background-repeat: no-repeat;
+  box-shadow:
+    inset 0 0 11px rgba(162, 28, 175, 0.11),
+    inset 0 0 5px rgba(124, 58, 237, 0.08);
+  animation: mysticalMistDrift 13s linear infinite;
 }
 
 @media (prefers-reduced-motion: reduce) {
