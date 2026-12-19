@@ -3,9 +3,9 @@
 // TESSIRIS by Quasar Labs — Production Real-User Encrypted Communications Controller
 // Zero fake contacts · Zero database · Zero-Knowledge #k= hash-fragment rooms · Real P2P WebRTC
 
-import { sound } from "./sound.js?v=1797715000";
-import { escapeHtml, highlightCode, LANG_EXT_MAP, renderMarkdown } from "./markdown.js?v=1797715000";
-import { initDynamicLighting } from "./fx.js?v=1797715000";
+import { sound } from "./sound.js?v=1797716056";
+import { escapeHtml, highlightCode, LANG_EXT_MAP, renderMarkdown } from "./markdown.js?v=1797716056";
+import { initDynamicLighting } from "./fx.js?v=1797716056";
 import {
   DmIdentity,
   RoomQuantumCipher,
@@ -16,9 +16,9 @@ import {
   generateRoomSecretB64Url,
   isStaticMode,
   toB64,
-} from "./crypto_client.js?v=1797715000";
-import { CallStageController } from "./webrtc_stage.js?v=1797715000";
-import { P2PFileEngine } from "./p2p_transfer.js?v=1797715000";
+} from "./crypto_client.js?v=1797716056";
+import { CallStageController } from "./webrtc_stage.js?v=1797716056";
+import { P2PFileEngine } from "./p2p_transfer.js?v=1797716056";
 
 // Production Cloudflare Workers zero-retention relay URL (RAM-only, 0 bytes stored)
 const DEFAULT_CLOUD_RELAY_URL = "wss://tessiris-github-io.therealrickprime.workers.dev/ws";
@@ -726,6 +726,17 @@ async function handleRelayPacket(data) {
         applyLocalPollVote(targetRoomId, dec.msgId, dec.optId, data.fromUserId);
         return;
       }
+      if (dec.kind === "edit_message" && dec.msgId && typeof dec.newText === "string") {
+        const list = state.messagesByRoom[targetRoomId] || [];
+        const existing = list.find((x) => x.id === dec.msgId && x.senderId === data.fromUserId);
+        if (existing) {
+          existing.text = dec.newText;
+          existing.editedAt = Date.now();
+          renderMessages();
+          renderSidebar();
+        }
+        return;
+      }
       if (dec.kind === "ratchet") {
         const rotated = await cipher.ratchetToEpoch(dec.epoch);
         targetRoom.epoch = rotated.epoch;
@@ -771,6 +782,7 @@ async function handleRelayPacket(data) {
           showToast(`🔐 New Direct Message from ${msg.senderName}`);
         }
       }
+      syncDocumentTitle();
       renderFolderRail();
       renderSidebar();
       renderMessages();
@@ -859,6 +871,7 @@ function renderFolderRail() {
       renderSidebar();
     });
   });
+  syncDocumentTitle();
 }
 
 function renderRoomsDirectory() {
@@ -1521,9 +1534,12 @@ function renderMessages(forceScrollBottom = false) {
             : `Zero-Retention Relay (0 bytes stored) · Room <code>#${escapeHtml(room.id)}</code> · Epoch #${room.epoch} · Verify SAS <strong>${(room.sasEmojis || []).join(" ")}</strong> (<code>${escapeHtml(room.sasHex || "")}</code>).`
       }
       ${
-        allMsgs.length === 0 && room.type !== "vault" && room.type !== "dm"
-          ? `<div style="margin-top:8px;">
-               <button class="btn btn-quantum btn-xs" id="banner-copy-invite">🔗 Copy Invite Link &amp; Bring Someone In</button>
+        allMsgs.length === 0
+          ? `<div class="banner-quick-actions">
+               ${room.type !== "vault" && room.type !== "dm" ? `<button class="btn btn-quantum btn-xs" id="banner-copy-invite">🔗 Copy Invite</button>` : ""}
+               ${room.type !== "vault" ? `<button class="btn btn-ghost btn-xs" id="banner-quick-meet">🎥 HD Meet</button>` : ""}
+               <button class="btn btn-ghost btn-xs" id="banner-quick-code">💻 Code Studio</button>
+               <button class="btn btn-ghost btn-xs" id="banner-quick-poll">📊 Create Poll</button>
              </div>`
           : ""
       }
@@ -1695,6 +1711,7 @@ function renderMessages(forceScrollBottom = false) {
               ${reactionsHtml}
               <div class="msg-footer">
                 ${ttlLeft !== null ? `<span data-expires-at="${m.expiresAt}" style="color:var(--amber);font-weight:700;">🔥 ${ttlLeft}s</span>` : ""}
+                ${m.editedAt ? `<span class="edited-tag">(edited)</span>` : ""}
                 <span>E${m.envelope?.epoch || 1}·#${m.envelope?.messageIndex ?? 0}</span>
                 <span>${fmtTime(m.timestamp)}</span>
                 ${isOut ? `<span style="color:#67e8f9;font-weight:700;">✓✓</span>` : ""}
@@ -1704,6 +1721,7 @@ function renderMessages(forceScrollBottom = false) {
               <button class="msg-action-btn" data-reply-id="${m.id}">↩ Reply</button>
               <button class="msg-action-btn" data-quick-react="${m.id}">😊 React</button>
               ${m.text ? `<button class="msg-action-btn" data-copy-msg="${m.id}">📋 Copy</button>` : ""}
+              ${isOut && m.text ? `<button class="msg-action-btn" data-edit-msg="${m.id}">✏️ Edit</button>` : ""}
               <button class="msg-action-btn" data-inspect-msg="${m.id}">🔐 Ciphertext</button>
               <button class="msg-action-btn" data-pin-msg="${m.id}">📌 Pin</button>
               ${isOut ? `<button class="msg-action-btn" data-del-msg="${m.id}">🗑</button>` : ""}
@@ -1722,6 +1740,9 @@ function renderMessages(forceScrollBottom = false) {
   updateScrollBottomPill();
 
   feed.querySelector("#banner-copy-invite")?.addEventListener("click", () => copyCurrentInviteLink());
+  feed.querySelector("#banner-quick-meet")?.addEventListener("click", () => launchActiveRoomMeeting("video"));
+  feed.querySelector("#banner-quick-code")?.addEventListener("click", () => $("#btn-insert-code")?.click());
+  feed.querySelector("#banner-quick-poll")?.addEventListener("click", () => openPollModal());
 
   feed.querySelectorAll("[data-dm-sender]").forEach((el) => {
     el.addEventListener("click", () => {
@@ -1772,6 +1793,21 @@ function renderMessages(forceScrollBottom = false) {
         navigator.clipboard?.writeText(target.text).catch(() => {});
         showToast("📋 Message copied to clipboard");
       }
+    });
+  });
+
+  feed.querySelectorAll("[data-edit-msg]").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      const target = allMsgs.find((x) => x.id === btn.dataset.editMsg);
+      if (!target) return;
+      state.editingMsgId = target.id;
+      state.replyToId = null;
+      const inp = $("#message-input");
+      inp.value = target.text || "";
+      inp.style.height = "auto";
+      inp.style.height = `${Math.min(130, inp.scrollHeight)}px`;
+      renderReplyBar();
+      inp.focus();
     });
   });
 
@@ -2417,6 +2453,27 @@ function renderTypingBar() {
 function renderReplyBar() {
   const bar = $("#reply-preview-bar");
   const room = getActiveRoom();
+  if (!room) return;
+  if (state.editingMsgId) {
+    const targetEdit = (state.messagesByRoom[room.id] || []).find((m) => m.id === state.editingMsgId);
+    if (!targetEdit) {
+      state.editingMsgId = null;
+      bar.classList.add("hidden");
+      return;
+    }
+    bar.classList.remove("hidden");
+    bar.innerHTML = `
+      <div><strong style="color:var(--cyan);">✏️ Editing message:</strong> ${escapeHtml((targetEdit.text || "").slice(0, 72))}</div>
+      <button class="icon-btn-sm" id="btn-clear-reply" title="Cancel Edit">&times;</button>
+    `;
+    bar.querySelector("#btn-clear-reply")?.addEventListener("click", () => {
+      state.editingMsgId = null;
+      const inp = $("#message-input");
+      if (inp) { inp.value = ""; inp.style.height = "auto"; }
+      renderReplyBar();
+    });
+    return;
+  }
   const target = state.replyToId ? (state.messagesByRoom[room.id] || []).find((m) => m.id === state.replyToId) : null;
   if (!target) {
     bar.classList.add("hidden");
@@ -3850,16 +3907,161 @@ async function init() {
   });
 
   const inputEl = $("#message-input");
-  const triggerSend = () => {
+  const slashMenu = $("#slash-menu");
+  const SLASH_COMMANDS = [
+    { cmd: "/updates", desc: "Ask QuasarBot for latest releases" },
+    { cmd: "/apps", desc: "View Quasar Labs application suite" },
+    { cmd: "/privacy", desc: "Show zero-retention & PQ crypto spec" },
+    { cmd: "/contact", desc: "Quasar Labs inquiries & links" },
+    { cmd: "/ratchet", desc: "Rotate room key (advance PQ epoch)" },
+    { cmd: "/poll", desc: "Create an encrypted live poll" },
+    { cmd: "/code", desc: "Open Obsidian Code Studio Applet" },
+    { cmd: "/meet", desc: "Start HD encrypted video meeting" },
+    { cmd: "/call", desc: "Start encrypted P2P audio call" },
+    { cmd: "/export", desc: "Export room transcript as Markdown (.md)" },
+    { cmd: "/shrug", desc: "Send ¯\\_(ツ)_/¯" },
+    { cmd: "/clear", desc: "Clear local messages in this view" },
+  ];
+  let slashActiveIdx = 0;
+  let slashMatches = [];
+
+  const hideSlashMenu = () => {
+    slashMenu?.classList.add("hidden");
+    slashMatches = [];
+  };
+
+  const renderSlashMenu = () => {
+    const val = inputEl.value;
+    if (!val.startsWith("/") || val.includes(" ") || val.includes("\n")) {
+      hideSlashMenu();
+      return;
+    }
+    const q = val.toLowerCase();
+    slashMatches = SLASH_COMMANDS.filter((c) => c.cmd.startsWith(q));
+    if (slashMatches.length === 0) {
+      hideSlashMenu();
+      return;
+    }
+    if (slashActiveIdx >= slashMatches.length) slashActiveIdx = 0;
+    slashMenu.classList.remove("hidden");
+    slashMenu.innerHTML = slashMatches
+      .map(
+        (c, i) => `
+      <button type="button" class="slash-item ${i === slashActiveIdx ? "active" : ""}" data-slash-idx="${i}">
+        <span class="slash-cmd">${escapeHtml(c.cmd)}</span>
+        <span class="slash-desc">${escapeHtml(c.desc)}</span>
+      </button>`
+      )
+      .join("");
+    slashMenu.querySelectorAll("[data-slash-idx]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const chosen = slashMatches[Number(btn.dataset.slashIdx)];
+        if (chosen) {
+          inputEl.value = chosen.cmd;
+          hideSlashMenu();
+          triggerSend();
+        }
+      });
+    });
+  };
+
+  const handleLocalSlashCommand = async (raw) => {
+    const cmd = raw.trim().toLowerCase();
+    const room = getActiveRoom();
+    if (cmd === "/ratchet") { await executeKeyRatchet(); return true; }
+    if (cmd === "/poll") { openPollModal(); return true; }
+    if (cmd === "/code") { $("#btn-insert-code")?.click(); return true; }
+    if (cmd === "/meet") { launchActiveRoomMeeting("video"); return true; }
+    if (cmd === "/call") { launchActiveRoomMeeting("audio"); return true; }
+    if (cmd === "/shrug") { sendMessage({ text: "¯\\_(ツ)_/¯" }); return true; }
+    if (cmd === "/clear" && room) {
+      state.messagesByRoom[room.id] = [];
+      renderMessages(true);
+      renderSidebar();
+      showToast("Cleared local chat view");
+      return true;
+    }
+    if (cmd === "/export" && room) {
+      const msgs = state.messagesByRoom[room.id] || [];
+      const md = [
+        `# TESSIRIS Transcript — ${room.name} (#${room.id})`,
+        `Exported locally on ${new Date().toLocaleString()} · Zero-Retention E2EE`,
+        "",
+        ...msgs.map((m) => `**[${fmtTime(m.timestamp)}] ${m.senderName}:** ${m.text || (m.attachment ? `[Attachment: ${m.attachment.name}]` : "[Media]")}`),
+      ].join("\n\n");
+      downloadTextFile(`tessiris-${room.id}-transcript.md`, md);
+      showToast(`Exported ${msgs.length} messages to Markdown`);
+      return true;
+    }
+    return false;
+  };
+
+  const triggerSend = async () => {
     const txt = inputEl.value;
     if (!txt.trim()) return;
+    hideSlashMenu();
     inputEl.value = "";
     inputEl.style.height = "auto";
+
+    if (state.editingMsgId) {
+      const room = getActiveRoom();
+      const target = room ? (state.messagesByRoom[room.id] || []).find((m) => m.id === state.editingMsgId) : null;
+      const editId = state.editingMsgId;
+      state.editingMsgId = null;
+      renderReplyBar();
+      if (target && room) {
+        target.text = txt.trim();
+        target.editedAt = Date.now();
+        renderMessages();
+        renderSidebar();
+        if (room.type !== "vault") {
+          const cipher = await ensureRoomCipher(room);
+          const env = await cipher.encryptPayload(
+            state.profile.userId,
+            { kind: "edit_message", msgId: editId, newText: target.text },
+            state.cascadeMode
+          );
+          sendRelay(
+            room.type === "dm"
+              ? { type: "encrypted_envelope", targetUserId: room.peerId, isDm: true, senderDmPublicKey: dmIdentity.publicKeyB64, envelope: env }
+              : { type: "encrypted_envelope", envelope: env }
+          );
+        }
+        showToast("✏️ Encrypted message updated");
+      }
+      return;
+    }
+
+    if (await handleLocalSlashCommand(txt)) return;
     sendMessage({ text: txt });
   };
 
   $("#btn-send-message").addEventListener("click", triggerSend);
   inputEl.addEventListener("keydown", (e) => {
+    if (slashMatches.length > 0 && !slashMenu.classList.contains("hidden")) {
+      if (e.key === "ArrowDown") {
+        e.preventDefault();
+        slashActiveIdx = (slashActiveIdx + 1) % slashMatches.length;
+        renderSlashMenu();
+        return;
+      }
+      if (e.key === "ArrowUp") {
+        e.preventDefault();
+        slashActiveIdx = (slashActiveIdx - 1 + slashMatches.length) % slashMatches.length;
+        renderSlashMenu();
+        return;
+      }
+      if (e.key === "Tab" || (e.key === "Enter" && !e.shiftKey)) {
+        e.preventDefault();
+        const chosen = slashMatches[slashActiveIdx];
+        if (chosen) {
+          inputEl.value = chosen.cmd;
+          hideSlashMenu();
+          if (e.key === "Enter") triggerSend();
+        }
+        return;
+      }
+    }
     if (e.key === "Enter" && !e.shiftKey) {
       e.preventDefault();
       triggerSend();
@@ -3868,6 +4070,7 @@ async function init() {
   inputEl.addEventListener("input", () => {
     inputEl.style.height = "auto";
     inputEl.style.height = `${Math.min(130, inputEl.scrollHeight)}px`;
+    renderSlashMenu();
     const now = Date.now();
     if (now - lastTypingSent > 1800 && getActiveRoom()?.type !== "vault") {
       lastTypingSent = now;
@@ -4215,6 +4418,23 @@ async function init() {
   $("#btn-edit-mood").addEventListener("click", () => openPresenceModal(false));
   $("#btn-open-legal")?.addEventListener("click", openLegalModal);
 
+  const syncSoundButton = () => {
+    const btn = $("#btn-sound-toggle");
+    const ico = $("#sound-icon");
+    if (!btn || !ico) return;
+    btn.classList.toggle("muted", sound.muted);
+    btn.title = sound.muted ? "Sounds Muted (Click to Unmute)" : "UI Sounds & Chimes On (Click to Mute)";
+    ico.innerHTML = sound.muted
+      ? '<polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><line x1="22" y1="9" x2="16" y2="15"/><line x1="16" y1="9" x2="22" y2="15"/>'
+      : '<polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><path d="M15.54 8.46a5 5 0 0 1 0 7.07"/><path d="M19.07 4.93a10 10 0 0 1 0 14.14"/>';
+  };
+  syncSoundButton();
+  $("#btn-sound-toggle")?.addEventListener("click", () => {
+    const muted = sound.toggleMute();
+    syncSoundButton();
+    showToast(muted ? "🔇 UI sounds muted" : "🔊 UI sounds enabled");
+  });
+
   $("#btn-theme-toggle").addEventListener("click", () => {
     const next = document.documentElement.classList.contains("light") ? "dark" : "light";
     applyTheme(next);
@@ -4247,6 +4467,14 @@ async function init() {
       }
       $("#emoji-picker-menu")?.classList.add("hidden");
       $("#attach-menu")?.classList.add("hidden");
+      $("#slash-menu")?.classList.add("hidden");
+      if (state.editingMsgId) {
+        state.editingMsgId = null;
+        inputEl.value = "";
+        inputEl.style.height = "auto";
+        renderReplyBar();
+        return;
+      }
       if (!$("#code-studio-applet")?.classList.contains("hidden")) {
         $("#code-studio-applet").classList.add("hidden");
         return;
@@ -4278,6 +4506,13 @@ async function init() {
       }
     }
   });
+}
+
+function syncDocumentTitle() {
+  const totalUnread = state.rooms.reduce((sum, r) => sum + (r.unread || 0), 0);
+  document.title = totalUnread > 0
+    ? `(${totalUnread}) TESSIRIS — Post-Quantum Unified Communications`
+    : "TESSIRIS — Post-Quantum Unified Communications | Quasar Labs";
 }
 
 function setMobileDrawer(open) {

@@ -127,7 +127,11 @@ function renderInline(line) {
   html = html.replace(/~~([^~]+)~~/g, "<del>$1</del>");
   html = html.replace(
     /(https?:\/\/[^\s<]+)/g,
-    '<a href="$1" target="_blank" rel="noreferrer" style="color:#67e8f9;text-decoration:underline;">$1</a>'
+    '<a class="md-link" href="$1" target="_blank" rel="noopener noreferrer">$1</a>'
+  );
+  html = html.replace(
+    /(^|[\s(])(@[A-Za-z0-9_-]{2,28})\b/g,
+    '$1<span class="md-mention">$2</span>'
   );
   return html;
 }

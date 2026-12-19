@@ -4,9 +4,27 @@ class SoundEngine {
   constructor() {
     this.ctx = null;
     this.ringTimer = null;
+    this.muted = false;
+    try {
+      this.muted = localStorage.getItem("tessiris_muted") === "1";
+    } catch {}
+  }
+
+  setMuted(flag) {
+    this.muted = Boolean(flag);
+    if (this.muted) this.stopRingtone();
+    try {
+      localStorage.setItem("tessiris_muted", this.muted ? "1" : "0");
+    } catch {}
+  }
+
+  toggleMute() {
+    this.setMuted(!this.muted);
+    return this.muted;
   }
 
   _ensure() {
+    if (this.muted) return null;
     if (!this.ctx) {
       const Ctx = window.AudioContext || window.webkitAudioContext;
       if (Ctx) this.ctx = new Ctx();

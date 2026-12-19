@@ -13,7 +13,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&family=Plus+Jakarta+Sans:wght@600;700;800&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="./css/lattice.css?v=1797715000" />
+  <link rel="stylesheet" href="./css/lattice.css?v=1797716056" />
 </head>
 <body>
   <div id="app" class="app-shell">
@@ -38,6 +38,10 @@
       </button>
 
       <div class="rail-spacer"></div>
+
+      <button class="rail-btn" id="btn-sound-toggle" title="Toggle UI Sounds &amp; Chimes">
+        <svg id="sound-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><path d="M15.54 8.46a5 5 0 0 1 0 7.07"/><path d="M19.07 4.93a10 10 0 0 1 0 14.14"/></svg>
+      </button>
 
       <button class="rail-btn" id="btn-theme-toggle" title="Toggle Obsidian Dark / Frosted Light">
         <svg id="theme-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="4"/><path d="M12 2v2"/><path d="M12 20v2"/><path d="m4.93 4.93 1.41 1.41"/><path d="m17.66 17.66 1.41 1.41"/><path d="M2 12h2"/><path d="M20 12h2"/><path d="m6.34 17.66-1.41 1.41"/><path d="m19.07 4.93-1.41 1.41"/></svg>
@@ -201,6 +205,9 @@
         </div>
 
         <div class="composer-row" id="composer-input-row" style="position:relative;">
+          <!-- Interactive Slash Command Autocomplete Popover -->
+          <div class="slash-menu hidden glass-panel" id="slash-menu"></div>
+
           <!-- Categorized Antigravity-Style Attachment Picker Menu -->
           <div class="attach-menu hidden glass-panel" id="attach-menu">
             <div class="attach-menu-title">Attach Encrypted Media</div>
@@ -316,6 +323,6 @@
   </div>
   <div class="toast-stack" id="toast-stack"></div>
 
-  <script type="module" src="./js/app.js?v=1797715000"></script>
+  <script type="module" src="./js/app.js?v=1797716056"></script>
 </body>
 </html>

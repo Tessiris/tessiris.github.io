@@ -39,6 +39,10 @@
 
       <div class="rail-spacer"></div>
 
+      <button class="rail-btn" id="btn-sound-toggle" title="Toggle UI Sounds &amp; Chimes">
+        <svg id="sound-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><path d="M15.54 8.46a5 5 0 0 1 0 7.07"/><path d="M19.07 4.93a10 10 0 0 1 0 14.14"/></svg>
+      </button>
+
       <button class="rail-btn" id="btn-theme-toggle" title="Toggle Obsidian Dark / Frosted Light">
         <svg id="theme-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="4"/><path d="M12 2v2"/><path d="M12 20v2"/><path d="m4.93 4.93 1.41 1.41"/><path d="m17.66 17.66 1.41 1.41"/><path d="M2 12h2"/><path d="M20 12h2"/><path d="m6.34 17.66-1.41 1.41"/><path d="m19.07 4.93-1.41 1.41"/></svg>
       </button>
@@ -201,6 +205,9 @@
         </div>
 
         <div class="composer-row" id="composer-input-row" style="position:relative;">
+          <!-- Interactive Slash Command Autocomplete Popover -->
+          <div class="slash-menu hidden glass-panel" id="slash-menu"></div>
+
           <!-- Categorized Antigravity-Style Attachment Picker Menu -->
           <div class="attach-menu hidden glass-panel" id="attach-menu">
             <div class="attach-menu-title">Attach Encrypted Media</div>

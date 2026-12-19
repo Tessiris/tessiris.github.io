@@ -3624,6 +3624,133 @@ body.tab-hidden *::after {
   backdrop-filter: blur(4px);
 }
 
+/* ============================================================================
+   Slash Command Popover (/), Safe Links, @Mentions, Inline Edit & Micro-Polish
+   ============================================================================ */
+.md-link {
+  color: var(--cyan);
+  text-decoration: underline;
+  text-underline-offset: 2px;
+  font-weight: 500;
+  word-break: break-all;
+}
+.md-link:hover {
+  opacity: 0.85;
+}
+.msg-row.outgoing .md-link {
+  color: #e0f2fe;
+}
+
+.md-mention {
+  display: inline-block;
+  padding: 0 5px;
+  border-radius: 6px;
+  font-weight: 700;
+  background: rgba(56, 232, 255, 0.16);
+  color: var(--cyan);
+  border: 1px solid rgba(56, 232, 255, 0.28);
+}
+html.light .msg-row.incoming .md-mention {
+  background: #e0f2fe;
+  color: #075985;
+  border-color: rgba(7, 89, 133, 0.3);
+}
+.msg-row.outgoing .md-mention {
+  background: rgba(255, 255, 255, 0.18);
+  color: #ffffff;
+  border-color: rgba(255, 255, 255, 0.3);
+}
+
+.edited-tag {
+  font-style: italic;
+  opacity: 0.78;
+  font-size: 9.5px;
+}
+
+.slash-menu {
+  position: absolute;
+  left: 44px;
+  right: 120px;
+  bottom: 52px;
+  max-width: 440px;
+  max-height: 252px;
+  overflow-y: auto;
+  padding: 6px;
+  border-radius: 15px;
+  border: 1px solid var(--border-strong);
+  box-shadow: 0 18px 46px rgba(0, 0, 0, 0.56), 0 0 20px var(--beam-glow);
+  z-index: 48;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  animation: msgIn 0.13s ease;
+}
+html.light .slash-menu {
+  background: rgba(255, 255, 255, 0.97);
+  box-shadow: 0 18px 42px rgba(15, 23, 42, 0.18);
+}
+
+.slash-item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  width: 100%;
+  padding: 7px 10px;
+  border-radius: 10px;
+  border: 1px solid transparent;
+  background: transparent;
+  color: var(--text-primary);
+  text-align: left;
+  cursor: pointer;
+  transition: all 0.12s ease;
+}
+.slash-item:hover,
+.slash-item.active {
+  background: var(--bg-active);
+  border-color: var(--border-strong);
+}
+.slash-cmd {
+  font-family: var(--font-mono);
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--cyan);
+}
+.slash-desc {
+  font-size: 11px;
+  color: var(--text-secondary);
+}
+
+.banner-quick-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 6px;
+  margin-top: 10px;
+}
+
+/* Luminous Composer Typing Focus Halo & Subtle Bubble Rim */
+.composer-row textarea {
+  transition: border-color 0.18s ease, box-shadow 0.2s ease, background-color 0.18s ease;
+}
+.composer-row textarea:focus {
+  border-color: var(--cyan);
+  box-shadow: 0 0 0 3px var(--spotlight-a), 0 0 18px var(--beam-glow);
+}
+
+.msg-bubble {
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.08), 0 8px 24px rgba(0, 0, 0, 0.16);
+}
+
+.unread-pill {
+  animation: msgIn 0.2s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+#btn-sound-toggle.muted {
+  color: var(--rose);
+  opacity: 0.78;
+}
+
 @media (max-width: 1140px) {
   .app-shell { grid-template-columns: 64px 270px minmax(0, 1fr) 0px; }
   .inspector-pane { position: fixed; right: 0; top: 0; bottom: 0; width: 340px; z-index: 40; box-shadow: var(--shadow-lg); }
