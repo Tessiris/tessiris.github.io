@@ -1,0 +1,26 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "tessiris-relay",
+  "main": "src/index.ts",
+  "compatibility_date": "2026-12-19",
+  // Zero-retention privacy posture: no persistent logs/traces or databases attached.
+  "observability": {
+    "enabled": false
+  },
+  "durable_objects": {
+    "bindings": [
+      {
+        "name": "RELAY_ROOM",
+        "class_name": "RelayRoom"
+      }
+    ]
+  },
+  // Required by Cloudflare Workers Free Tier for Durable Objects;
+  // RelayRoom intentionally executes ZERO SQL/storage writes (strictly RAM-only).
+  "migrations": [
+    {
+      "tag": "v1",
+      "new_sqlite_classes": ["RelayRoom"]
+    }
+  ]
+}

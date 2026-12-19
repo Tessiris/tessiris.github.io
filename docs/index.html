@@ -1,0 +1,180 @@
+<!DOCTYPE html>
+<html lang="en" class="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>TESSIRIS — Post-Quantum Unified Communications | Quasar Labs</title>
+  <link rel="icon" type="image/png" href="./assets/favicon.png" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&family=Plus+Jakarta+Sans:wght@600;700;800&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="./css/lattice.css" />
+</head>
+<body>
+  <div id="app" class="app-shell">
+    <!-- Far-Left Navigation Rail -->
+    <aside class="nav-rail">
+      <div class="brand-logo" title="TESSIRIS — Post-Quantum Unified Communications by Quasar Labs">
+        <img src="./assets/tessiris-logo-192.png" alt="Tessiris" class="brand-img" />
+      </div>
+
+      <nav class="rail-nav" id="folder-rail"></nav>
+
+      <div class="rail-divider"></div>
+
+      <button class="rail-btn rail-meeting-btn" id="btn-launch-meeting" title="Launch Zoom-Grade HD Meeting">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m16 13 5.223 3.482a.5.5 0 0 0 .777-.416V7.87a.5.5 0 0 0-.752-.432L16 10.5"/><rect x="2" y="6" width="14" height="12" rx="2"/></svg>
+        <span class="rail-label">Meet</span>
+      </button>
+
+      <button class="rail-btn" id="btn-toggle-inspector-rail" title="Quantum Cryptography Inspector">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10"/><path d="m9 12 2 2 4-4"/></svg>
+        <span class="rail-label">PQ</span>
+      </button>
+
+      <div class="rail-spacer"></div>
+
+      <button class="rail-btn" id="btn-theme-toggle" title="Toggle Obsidian Dark / Frosted Light">
+        <svg id="theme-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="4"/><path d="M12 2v2"/><path d="M12 20v2"/><path d="m4.93 4.93 1.41 1.41"/><path d="m17.66 17.66 1.41 1.41"/><path d="M2 12h2"/><path d="M20 12h2"/><path d="m6.34 17.66-1.41 1.41"/><path d="m19.07 4.93-1.41 1.41"/></svg>
+      </button>
+
+      <button class="profile-avatar-btn" id="btn-profile-menu" title="Presence & Mood Status">
+        <div class="avatar avatar-sm grad-cyan" id="my-avatar-initials">YO</div>
+        <span class="presence-dot online" id="my-presence-dot"></span>
+      </button>
+    </aside>
+
+    <!-- Middle Pane: Conversations / Contacts / Calls Hub -->
+    <aside class="sidebar-pane">
+      <div class="sidebar-header">
+        <div class="sidebar-title-row">
+          <div>
+            <div style="display:flex;align-items:baseline;gap:6px;">
+              <h1 class="brand-title">TESSIRIS</h1>
+              <span class="quasar-tag">QUASAR LABS</span>
+            </div>
+            <div class="relay-pill clickable" id="relay-status-pill" title="Configure Zero-Retention Cloud Relay or Copy Shareable Room Link">
+              <span class="status-pulse"></span>
+              <span id="relay-status-text">Connecting Relay...</span>
+            </div>
+          </div>
+          <div class="header-actions-mini">
+            <button class="icon-btn" id="btn-relay-invite-modal" title="Share Live Room Link & Relay Settings">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"/><path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"/></svg>
+            </button>
+            <button class="icon-btn" id="btn-new-meeting-modal" title="Create / Join HD Meeting Room">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 5v14"/><path d="M5 12h14"/></svg>
+            </button>
+            <button class="icon-btn" id="btn-sim-incoming-call" title="Test Incoming Encrypted Call Ring">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6 19.79 19.79 0 0 1-3.07-8.67A2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72 12.84 12.84 0 0 0 .7 2.81 2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45 12.84 12.84 0 0 0 2.81.7A2 2 0 0 1 22 16.92z"/></svg>
+            </button>
+          </div>
+        </div>
+
+        <div class="search-box">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg>
+          <input type="text" id="sidebar-search" placeholder="Search chats, people, keys..." autocomplete="off" />
+        </div>
+
+        <!-- Presence & Custom Mood Bar -->
+        <div class="mood-bar" id="btn-edit-mood" title="Click to update your availability & mood">
+          <span class="presence-dot online" id="mood-bar-dot"></span>
+          <span class="mood-text" id="my-mood-display">Post-quantum aperture locked · ML-KEM-768</span>
+          <span class="mood-edit-tag">Edit</span>
+        </div>
+      </div>
+
+      <div class="sidebar-list" id="sidebar-list"></div>
+    </aside>
+
+    <!-- Main Workspace Pane: Unified Chat Canvas -->
+    <main class="chat-pane lattice-grid-bg" id="chat-pane">
+      <header class="chat-header glass-panel" id="chat-header"></header>
+      <div class="pinned-banner hidden" id="pinned-banner"></div>
+      <div class="inchat-search hidden" id="inchat-search-bar">
+        <input type="text" id="inchat-search-input" placeholder="Filter messages in this encrypted room..." />
+        <span class="inchat-search-count" id="inchat-search-count"></span>
+        <button class="icon-btn-sm" id="btn-close-inchat-search">&times;</button>
+      </div>
+
+      <section class="messages-feed" id="messages-feed"></section>
+      <div class="typing-bar hidden" id="typing-bar"></div>
+      <div class="reply-preview-bar hidden" id="reply-preview-bar"></div>
+
+      <footer class="composer-dock glass-panel" id="composer-dock">
+        <div class="composer-toolbar">
+          <div class="cipher-pill" id="cascade-toggle-pill" title="Toggle Hyper-Quantum Dual-Cipher Cascade (AES-256-GCM + ChaCha20-Poly1305)">
+            <span class="cipher-dot"></span>
+            <span id="cascade-label">Hyper-Quantum Cascade: AES-256-GCM + ChaCha20</span>
+          </div>
+          <div class="composer-quick-tools">
+            <button class="mini-pill-btn" id="btn-insert-code" title="Insert Code Block">&lt;/&gt; Code</button>
+            <button class="mini-pill-btn" id="btn-open-poll" title="Create Poll">📊 Poll</button>
+            <button class="mini-pill-btn" id="btn-pq-ratchet-quick" title="Execute Post-Quantum ML-KEM-768 Ratchet Re-Key">⚛️ PQ Ratchet</button>
+          </div>
+        </div>
+
+        <div class="voice-record-bar hidden" id="voice-record-bar">
+          <span class="rec-dot"></span>
+          <span class="rec-timer" id="rec-timer">0:00</span>
+          <div class="rec-waveform" id="rec-waveform"></div>
+          <button class="btn btn-ghost btn-xs" id="btn-cancel-voice">Discard</button>
+          <button class="btn btn-primary btn-xs" id="btn-send-voice">Encrypt &amp; Send</button>
+        </div>
+
+        <div class="composer-row" id="composer-input-row">
+          <label class="icon-btn" title="Attach Encrypted File or Image">
+            <input type="file" id="file-attach-input" class="hidden" />
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="m21.44 11.05-9.19 9.19a6 6 0 0 1-8.49-8.49l8.57-8.57A4 4 0 1 1 18 8.84l-8.59 8.57a2 2 0 0 1-2.83-2.83l8.49-8.48"/></svg>
+          </label>
+
+          <textarea
+            id="message-input"
+            rows="1"
+            placeholder="Write an end-to-end quantum-encrypted message (Markdown supported)..."
+          ></textarea>
+
+          <button class="icon-btn" id="btn-emoji-quick" title="Insert Emoji">😊</button>
+          <button class="icon-btn" id="btn-start-voice" title="Record Encrypted Voice Note">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3Z"/><path d="M19 10v2a7 7 0 0 1-14 0v-2"/><line x1="12" x2="12" y1="19" y2="22"/></svg>
+          </button>
+          <button class="send-btn" id="btn-send-message" title="Encrypt &amp; Send (Enter)">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="m22 2-7 20-4-9-9-4Z"/><path d="M22 2 11 13"/></svg>
+          </button>
+        </div>
+      </footer>
+    </main>
+
+    <!-- Right Slide-Out Pane: Live Post-Quantum Cryptography Inspector -->
+    <aside class="inspector-pane" id="inspector-pane">
+      <div class="inspector-header">
+        <div>
+          <h2 class="inspector-title">
+            <span class="pq-badge">FIPS 203</span>
+            Quantum Inspector
+          </h2>
+          <p class="inspector-sub">Live Tessiris PQXDH-v2 Keys, Ciphertexts &amp; Proofs</p>
+        </div>
+        <button class="icon-btn-sm" id="btn-close-inspector">&times;</button>
+      </div>
+
+      <div class="inspector-tabs" id="inspector-tabs">
+        <button class="tab-btn active" data-tab="session">Session &amp; Keys</button>
+        <button class="tab-btn" data-tab="envelope">Ciphertext</button>
+        <button class="tab-btn" data-tab="benchmark">Live Proof</button>
+      </div>
+
+      <div class="inspector-body" id="inspector-body"></div>
+    </aside>
+  </div>
+
+  <div class="ring-overlay hidden" id="ring-overlay"></div>
+  <div class="meeting-overlay hidden" id="meeting-overlay"></div>
+  <div class="modal-backdrop hidden" id="modal-backdrop">
+    <div class="modal-card" id="modal-card"></div>
+  </div>
+  <div class="toast-stack" id="toast-stack"></div>
+
+  <script type="module" src="./js/app.js"></script>
+</body>
+</html>

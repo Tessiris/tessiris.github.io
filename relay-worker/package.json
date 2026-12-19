@@ -1,0 +1,15 @@
+{
+  "name": "tessiris-relay-worker",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Tessiris (Quasar Labs) — Zero-Retention RAM-Only Cloudflare Workers + Durable Objects WebSocket Signaling & Blind E2EE Relay",
+  "scripts": {
+    "dev": "wrangler dev",
+    "deploy": "wrangler deploy"
+  },
+  "devDependencies": {
+    "@cloudflare/workers-types": "^4.20250214.0",
+    "typescript": "^5.7.3",
+    "wrangler": "^4.0.0"
+  }
+}
