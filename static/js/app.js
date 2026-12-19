@@ -1279,9 +1279,9 @@ function renderSidebar() {
               ${escapeHtml(r.name)}
               ${
                 r.type === "dm"
-                  ? `<span class="tag-live" style="color:#38e8ff;border-color:rgba(56,232,255,0.4);background:rgba(6,182,212,0.14);">DM</span>`
+                  ? `<span class="tag-live" style="color:var(--cyan);border-color:var(--border-strong);background:var(--bg-active);">DM</span>`
                   : r.type === "password"
-                    ? `<span class="tag-live" style="color:#fbbf24;border-color:rgba(251,191,36,0.4);background:rgba(245,158,11,0.14);">🔒</span>`
+                    ? `<span class="tag-live" style="color:var(--amber);border-color:rgba(180,83,9,0.42);background:rgba(245,158,11,0.14);">🔒</span>`
                     : r.type === "private"
                       ? `<span class="tag-live">#K</span>`
                       : ""
@@ -1393,7 +1393,7 @@ function renderChatHeader() {
           </span>
           ${
             room.type !== "vault"
-              ? `<span class="e2ee-chip" id="btn-hdr-members" style="background:rgba(6,182,212,0.14);color:#38e8ff;border-color:rgba(56,232,255,0.34);" title="View Online Channel Members">
+              ? `<span class="e2ee-chip" id="btn-hdr-members" style="background:var(--bg-active);color:var(--cyan);border-color:var(--border-strong);" title="View Online Channel Members">
                    👥 ${memberCount} Online
                  </span>`
               : ""
@@ -1565,7 +1565,7 @@ function renderMessages() {
               <img class="attach-img" loading="lazy" src="${m.attachment.dataUrl}" data-lightbox-src="${m.attachment.dataUrl}" data-lightbox-name="${escapeHtml(m.attachment.name)}" alt="${escapeHtml(m.attachment.name)}" title="Click to expand" />
               <div class="attach-meta">
                 🖼️ <strong>${escapeHtml(m.attachment.name)}</strong> · ${sizeKb}
-                · <a href="${m.attachment.dataUrl}" download="${escapeHtml(m.attachment.name)}" style="color:#38e8ff;">Save</a>
+                · <a href="${m.attachment.dataUrl}" download="${escapeHtml(m.attachment.name)}" style="color:var(--cyan);font-weight:600;">Save</a>
               </div>
             </div>`;
         } else if (cat === "video" && m.attachment.dataUrl) {
@@ -1580,7 +1580,7 @@ function renderMessages() {
               </div>
               <div class="attach-meta" style="display:flex;justify-content:space-between;align-items:center;gap:8px;">
                 <span style="truncate;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:210px;">${escapeHtml(m.attachment.name)}</span>
-                <a href="${m.attachment.dataUrl}" download="${escapeHtml(m.attachment.name)}" style="color:#38e8ff;flex-shrink:0;">⬇ Save</a>
+                <a href="${m.attachment.dataUrl}" download="${escapeHtml(m.attachment.name)}" style="color:var(--cyan);font-weight:600;flex-shrink:0;">⬇ Save</a>
               </div>
             </div>`;
         } else if (cat === "audio" && m.attachment.dataUrl) {
@@ -1646,10 +1646,10 @@ function renderMessages() {
               ${attachHtml}
               ${reactionsHtml}
               <div class="msg-footer">
-                ${ttlLeft !== null ? `<span style="color:#fbbf24;">🔥 ${ttlLeft}s</span>` : ""}
+                ${ttlLeft !== null ? `<span style="color:var(--amber);font-weight:700;">🔥 ${ttlLeft}s</span>` : ""}
                 <span>E${m.envelope?.epoch || 1}·#${m.envelope?.messageIndex ?? 0}</span>
                 <span>${fmtTime(m.timestamp)}</span>
-                ${isOut ? `<span style="color:#38e8ff;">✓✓</span>` : ""}
+                ${isOut ? `<span style="color:#67e8f9;font-weight:700;">✓✓</span>` : ""}
               </div>
             </div>
             <div class="msg-actions">
@@ -1954,7 +1954,7 @@ function renderTransferBar() {
       <div>
         <strong style="color:var(--cyan);">${t.direction === "out" ? "⬆️ Sending" : "⬇️ Receiving"}:</strong>
         <span>${escapeHtml(t.name)}</span>
-        ${isP2P ? `<span class="tag-live" style="margin-left:6px;color:#38e8ff;border-color:rgba(56,232,255,0.45);">⚡ DIRECT P2P (0B RELAY)</span>` : ""}
+        ${isP2P ? `<span class="tag-live" style="margin-left:6px;color:var(--cyan);border-color:var(--border-strong);background:var(--bg-active);">⚡ DIRECT P2P (0B RELAY)</span>` : ""}
         ${t.compressed ? `<span class="tag-live" style="margin-left:6px;">GZIP</span>` : ""}
       </div>
       <div style="display:flex;align-items:center;gap:10px;font-family:var(--font-mono);font-size:11px;color:var(--text-secondary);">
@@ -2370,13 +2370,44 @@ function renderReplyBar() {
 }
 
 // --- Quantum Cryptography Inspector ---
+let activeMediaFolderAudio = null;
+
+function stopMediaFolderAudio() {
+  if (!activeMediaFolderAudio) return;
+  activeMediaFolderAudio.audio.pause();
+  const prevBtn = document.querySelector(`[data-media-play="${activeMediaFolderAudio.id}"]`);
+  if (prevBtn) {
+    prevBtn.classList.remove("playing");
+    prevBtn.textContent = "▶";
+  }
+  activeMediaFolderAudio = null;
+}
+
+function jumpToMessageWithHighlight(msgId) {
+  const row = document.querySelector(`[data-msg-id="${msgId}"]`);
+  if (!row) return;
+  row.scrollIntoView({ behavior: "smooth", block: "center" });
+  row.classList.remove("jump-highlight");
+  void row.offsetWidth;
+  row.classList.add("jump-highlight");
+  setTimeout(() => row.classList.remove("jump-highlight"), 1700);
+}
+
 function renderInspector() {
+  const room = getActiveRoom();
+  const mediaCount = room ? (state.messagesByRoom[room.id] || []).filter((m) => m.attachment || m.voiceNote).length : 0;
+
   document.querySelectorAll("#inspector-tabs .tab-btn").forEach((b) => {
     b.classList.toggle("active", b.dataset.tab === state.inspectorTab);
+    if (b.dataset.tab === "media") {
+      b.innerHTML =
+        mediaCount > 0
+          ? `<span class="tab-media-pill">🎬 <span class="tab-count-dot">${mediaCount}</span></span>`
+          : "🎬 Media";
+    }
   });
 
   const body = $("#inspector-body");
-  const room = getActiveRoom();
   const localId = state.bootstrap?.localIdentity;
   if (!room || !localId) return;
 
@@ -2387,7 +2418,7 @@ function renderInspector() {
       <div class="info-card">
         <div class="info-card-title">
           <span>Channel Members (${humanCount + (isBotRoom ? 1 : 0)})</span>
-          <span style="color:#34d399;">● LIVE</span>
+          <span style="color:var(--emerald);">● LIVE</span>
         </div>
         <div style="display:flex;flex-direction:column;gap:8px;">
           <!-- Always show local user first so you know your identity in the channel -->
@@ -2539,6 +2570,14 @@ function renderInspector() {
       })
       .reverse();
 
+    const counts = {
+      all: items.length,
+      video: items.filter((it) => it.cat === "video").length,
+      image: items.filter((it) => it.cat === "image").length,
+      audio: items.filter((it) => it.cat === "audio").length,
+      document: items.filter((it) => it.cat === "document").length,
+    };
+
     const f = state.mediaFolderFilter || "all";
     const visibleItems = f === "all" ? items : items.filter((it) => it.cat === f);
     const visualItems = visibleItems.filter((it) => it.cat === "image" || it.cat === "video");
@@ -2547,10 +2586,18 @@ function renderInspector() {
     body.innerHTML = `
       <div class="info-card">
         <div class="info-card-title">
-          <span>🎬 Channel Media Folder (${items.length})</span>
-          <span style="color:#38e8ff;">TELEGRAM-STYLE</span>
+          <span>🎬 Channel Media Vault (${items.length})</span>
+          <span style="color:var(--cyan);">INTERACTIVE</span>
         </div>
-        <div class="filter-pills" style="margin-bottom:10px;">
+
+        <div class="media-quick-strip" title="Quickly Encrypt & Drop Media into this Channel">
+          <button type="button" class="media-quick-btn" data-media-upload="image"><span class="mq-ico">🖼️</span>Photo</button>
+          <button type="button" class="media-quick-btn" data-media-upload="video"><span class="mq-ico">🎬</span>Video</button>
+          <button type="button" class="media-quick-btn" data-media-upload="audio"><span class="mq-ico">🎵</span>Audio</button>
+          <button type="button" class="media-quick-btn" data-media-upload="p2p"><span class="mq-ico">⚡</span>4GB P2P</button>
+        </div>
+
+        <div class="media-filter-bar">
           ${[
             ["all", "All"],
             ["video", "🎬 Videos"],
@@ -2560,14 +2607,17 @@ function renderInspector() {
           ]
             .map(
               ([id, lbl]) =>
-                `<button type="button" class="filter-pill ${f === id ? "active" : ""}" style="padding:4px 9px;font-size:11px;" data-media-filter="${id}">${lbl}</button>`
+                `<button type="button" class="media-filter-btn ${f === id ? "active" : ""}" data-media-filter="${id}">
+                   <span>${lbl}</span>
+                   <span class="media-count-badge">${counts[id]}</span>
+                 </button>`
             )
             .join("")}
         </div>
         ${
           visibleItems.length === 0
-            ? `<div style="font-size:12px;color:var(--text-secondary);line-height:1.55;padding:8px 2px;">
-                 No ${f === "all" ? "media" : f} shared in this channel yet. Drop a video, photo, MP3, or document into chat (or use <strong>⚡ Direct P2P Beam</strong> for 4 GB+ files!) and it appears right here!
+            ? `<div style="font-size:12px;color:var(--text-secondary);line-height:1.55;padding:10px 4px;border-radius:10px;border:1px dashed var(--border-strong);text-align:center;">
+                 No ${f === "all" ? "media" : f} shared in this channel yet.<br/>Use the buttons above or drag &amp; drop a video, photo, MP3, or 4 GB+ P2P file straight into chat!
                </div>`
             : `
               ${
@@ -2576,13 +2626,18 @@ function renderInspector() {
                        ${visualItems
                          .map(
                            (it) => `
-                         <div class="media-thumb-card" data-jump-msg="${it.msgId}" title="${escapeHtml(it.name)} (by ${escapeHtml(it.senderName)})">
+                         <div class="media-thumb-card" data-media-open-cat="${it.cat}" data-media-open-src="${it.dataUrl}" data-media-open-name="${escapeHtml(it.name)}" data-jump-msg="${it.msgId}" title="${escapeHtml(it.name)} (by ${escapeHtml(it.senderName)})">
                            ${
                              it.cat === "video"
                                ? `<video preload="metadata" muted playsinline src="${it.dataUrl}"></video>
-                                  <span class="tile-badge" style="position:absolute;top:5px;left:5px;font-size:9px;padding:1px 5px;">🎬</span>`
+                                  <span class="tile-badge" style="position:absolute;top:6px;left:6px;font-size:9px;padding:2px 6px;z-index:4;">🎬 VIDEO</span>`
                                : `<img loading="lazy" src="${it.dataUrl}" alt="${escapeHtml(it.name)}" />`
                            }
+                           <div class="media-thumb-hover-orb"><span>${it.cat === "video" ? "▶" : "🔍"}</span></div>
+                           <div class="media-thumb-actions">
+                             <button type="button" class="media-action-chip" data-media-jump="${it.msgId}" title="Jump to Message">↗</button>
+                             ${it.dataUrl ? `<a class="media-action-chip" href="${it.dataUrl}" download="${escapeHtml(it.name)}" data-media-stop title="Save File">⬇</a>` : ""}
+                           </div>
                            <div class="media-thumb-cap">${escapeHtml(it.name)}</div>
                          </div>`
                          )
@@ -2592,18 +2647,22 @@ function renderInspector() {
               }
               ${
                 listItems.length > 0
-                  ? `<div style="display:flex;flex-direction:column;gap:6px;">
+                  ? `<div style="display:flex;flex-direction:column;gap:7px;">
                        ${listItems
                          .map(
                            (it) => `
-                         <div class="call-log-card" style="padding:8px;">
-                           <span style="font-size:16px;">${it.cat === "audio" ? "🎵" : "📄"}</span>
+                         <div class="media-list-card">
+                           ${
+                             it.cat === "audio" && it.dataUrl
+                               ? `<button type="button" class="media-list-chip ${activeMediaFolderAudio?.id === it.msgId ? "playing" : ""}" data-media-play="${it.msgId}" data-media-src="${it.dataUrl}" title="Play / Pause Audio">${activeMediaFolderAudio?.id === it.msgId ? "⏸" : "▶"}</button>`
+                               : `<span style="font-size:16px;flex-shrink:0;">${it.cat === "audio" ? "🎵" : "📄"}</span>`
+                           }
                            <div class="call-log-meta">
                              <div class="call-log-title" style="font-size:12px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${escapeHtml(it.name)}</div>
                              <div class="call-log-sub">${escapeHtml(it.senderName)} ${it.isP2P ? "· ⚡ P2P" : ""}</div>
                            </div>
-                           <button type="button" class="icon-btn-sm" data-jump-msg="${it.msgId}" title="Jump to Message">↗</button>
-                           ${it.dataUrl ? `<a class="icon-btn-sm" href="${it.dataUrl}" download="${escapeHtml(it.name)}" style="text-decoration:none;font-size:13px;" title="Save File">⬇</a>` : ""}
+                           <button type="button" class="media-list-chip" data-media-jump="${it.msgId}" title="Jump to Message">↗</button>
+                           ${it.dataUrl ? `<a class="media-list-chip" href="${it.dataUrl}" download="${escapeHtml(it.name)}" title="Save File">⬇</a>` : ""}
                          </div>`
                          )
                          .join("")}
@@ -2615,15 +2674,77 @@ function renderInspector() {
       </div>
     `;
 
+    body.querySelectorAll("[data-media-upload]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const cat = btn.dataset.mediaUpload;
+        const menuBtn = document.querySelector(`#attach-menu [data-attach-cat="${cat}"]`);
+        if (menuBtn) menuBtn.click();
+      });
+    });
     body.querySelectorAll("[data-media-filter]").forEach((btn) => {
       btn.addEventListener("click", () => {
         state.mediaFolderFilter = btn.dataset.mediaFilter;
         renderInspector();
       });
     });
-    body.querySelectorAll("[data-jump-msg]").forEach((el) => {
-      el.addEventListener("click", () => {
-        document.querySelector(`[data-msg-id="${el.dataset.jumpMsg}"]`)?.scrollIntoView({ behavior: "smooth", block: "center" });
+    body.querySelectorAll("[data-media-stop]").forEach((el) => {
+      el.addEventListener("click", (e) => e.stopPropagation());
+    });
+    body.querySelectorAll("[data-media-jump]").forEach((el) => {
+      el.addEventListener("click", (e) => {
+        e.stopPropagation();
+        jumpToMessageWithHighlight(el.dataset.mediaJump);
+      });
+    });
+    body.querySelectorAll("[data-media-open-src]").forEach((card) => {
+      card.addEventListener("click", () => {
+        const cat = card.dataset.mediaOpenCat;
+        const src = card.dataset.mediaOpenSrc;
+        const name = card.dataset.mediaOpenName || "media";
+        if (cat === "video") {
+          openModal(`
+            <div class="modal-head">
+              <h3 class="modal-title">🎬 ${escapeHtml(name)}</h3>
+              <button class="icon-btn-sm" data-close-modal>&times;</button>
+            </div>
+            <video src="${src}" controls autoplay playsinline style="width:100%;max-height:66vh;border-radius:12px;background:#04070e;display:block;"></video>
+            <div style="display:flex;justify-content:flex-end;gap:8px;margin-top:12px;">
+              <a class="btn btn-quantum" href="${src}" download="${escapeHtml(name)}" style="text-decoration:none;">⬇ Download Video</a>
+              <button class="btn btn-primary" data-close-modal>Close</button>
+            </div>
+          `);
+        } else {
+          openModal(`
+            <div class="modal-head">
+              <h3 class="modal-title">🖼️ ${escapeHtml(name)}</h3>
+              <button class="icon-btn-sm" data-close-modal>&times;</button>
+            </div>
+            <img src="${src}" alt="${escapeHtml(name)}" style="width:100%;max-height:68vh;object-fit:contain;border-radius:12px;display:block;background:#04070e;" />
+            <div style="display:flex;justify-content:flex-end;gap:8px;margin-top:12px;">
+              <a class="btn btn-quantum" href="${src}" download="${escapeHtml(name)}" style="text-decoration:none;">⬇ Save Image</a>
+              <button class="btn btn-primary" data-close-modal>Close</button>
+            </div>
+          `);
+        }
+      });
+    });
+    body.querySelectorAll("[data-media-play]").forEach((btn) => {
+      btn.addEventListener("click", (e) => {
+        e.stopPropagation();
+        const id = btn.dataset.mediaPlay;
+        const src = btn.dataset.mediaSrc;
+        if (activeMediaFolderAudio && activeMediaFolderAudio.id === id) {
+          stopMediaFolderAudio();
+          return;
+        }
+        stopActiveSonic();
+        stopMediaFolderAudio();
+        const audio = new Audio(src);
+        activeMediaFolderAudio = { id, audio };
+        btn.classList.add("playing");
+        btn.textContent = "⏸";
+        audio.onended = () => stopMediaFolderAudio();
+        audio.play().catch(() => stopMediaFolderAudio());
       });
     });
     return;
@@ -2635,12 +2756,12 @@ function renderInspector() {
       <div class="info-card">
         <div class="info-card-title">
           <span>Active Room Encryption</span>
-          <span style="color:#34d399;">● ZERO-RETENTION</span>
+          <span style="color:var(--emerald);">● ZERO-RETENTION</span>
         </div>
         <div style="font-size:12px;color:var(--text-secondary);line-height:1.6;">
           <div><strong>Key Exchange:</strong> ${isStaticMode ? "Zero-Knowledge #k= Key + HKDF-SHA-384" : "NIST FIPS 203 ML-KEM-768 + X25519"}</div>
           <div><strong>Cipher:</strong> ${state.cascadeMode ? "Dual-Layer AES-256-GCM Cascade" : "AES-256-GCM"}</div>
-          <div><strong>Relay Storage:</strong> <span style="color:#34d399;">0 bytes (RAM-only)</span></div>
+          <div><strong>Relay Storage:</strong> <span style="color:var(--emerald);font-weight:700;">0 bytes (RAM-only)</span></div>
           <div><strong>Epoch:</strong> #${room.epoch} · <strong>Root:</strong> <code>${escapeHtml(room.rootFingerprint || "")}</code></div>
         </div>
         <button class="btn btn-quantum btn-full" style="margin-top:10px;" id="btn-inspector-ratchet">
@@ -2686,7 +2807,7 @@ function renderInspector() {
       <div class="info-card">
         <div class="info-card-title">
           <span>Zero-Knowledge Wire Envelope</span>
-          <span style="color:#34d399;">${env.encryptDurationMs ?? 0.3}ms</span>
+          <span style="color:var(--emerald);">${env.encryptDurationMs ?? 0.3}ms</span>
         </div>
         <div style="font-size:11.5px;color:var(--text-secondary);line-height:1.6;">
           <div><strong>Protocol:</strong> ${escapeHtml(env.version)}</div>
@@ -2729,7 +2850,7 @@ function renderInspector() {
       b
         ? `
       <div class="info-card">
-        <div class="info-card-title"><span>Verified in ${b.totalMs}ms</span><span style="color:#34d399;">5/5 PASS</span></div>
+        <div class="info-card-title"><span>Verified in ${b.totalMs}ms</span><span style="color:var(--emerald);">5/5 PASS</span></div>
         ${b.steps
           .map(
             (st) => `
@@ -3342,8 +3463,8 @@ function openLegalModal() {
         Tessiris collects zero phone numbers, emails, or accounts. Our edge signaling relay runs strictly in volatile RAM with zero databases and zero message logging. Private <code>#k=</code> room keys, PBKDF2 passphrases, and ECDH P-384 DM secrets never leave your device.
       </div>
       <p style="font-size:11.5px;margin-bottom:0;">
-        Portal: <a href="https://quasarli.github.io" target="_blank" rel="noreferrer" style="color:#38e8ff;">quasarli.github.io</a> ·
-        Repository: <a href="https://github.com/Tessiris/tessiris.github.io" target="_blank" rel="noreferrer" style="color:#38e8ff;">github.com/Tessiris</a>
+        Portal: <a href="https://quasarli.github.io" target="_blank" rel="noreferrer" style="color:var(--cyan);font-weight:600;">quasarli.github.io</a> ·
+        Repository: <a href="https://github.com/Tessiris/tessiris.github.io" target="_blank" rel="noreferrer" style="color:var(--cyan);font-weight:600;">github.com/Tessiris</a>
       </p>
     </div>
     <div style="display:flex;justify-content:flex-end;margin-top:16px;">
