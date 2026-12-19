@@ -30,6 +30,14 @@ const INTERACTIVE_SELECTOR = [
 
 export function initDynamicLighting() {
   if (typeof window === "undefined") return;
+
+  // Pause GPU ambient animations automatically when tab/window is backgrounded (saves battery & CPU)
+  const syncVisibility = () => {
+    document.body?.classList.toggle("tab-hidden", document.hidden);
+  };
+  document.addEventListener("visibilitychange", syncVisibility, { passive: true });
+  syncVisibility();
+
   if (window.matchMedia?.("(prefers-reduced-motion: reduce)").matches) return;
 
   let rafPending = false;
@@ -37,6 +45,7 @@ export function initDynamicLighting() {
 
   const updateSpotlight = () => {
     rafPending = false;
+    if (document.hidden) return;
     const e = lastEvent;
     if (!e) return;
     const target = e.target?.closest?.(INTERACTIVE_SELECTOR);
@@ -51,6 +60,7 @@ export function initDynamicLighting() {
   document.addEventListener(
     "pointermove",
     (e) => {
+      if (document.hidden) return;
       lastEvent = e;
       if (!rafPending) {
         rafPending = true;

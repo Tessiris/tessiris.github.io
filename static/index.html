@@ -90,6 +90,7 @@
         <div class="search-box">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg>
           <input type="text" id="sidebar-search" placeholder="Search chats, people, keys..." autocomplete="off" />
+          <button type="button" class="kbd-hint-btn" id="btn-open-cmdk" title="Quick Switcher &amp; Commands (Ctrl+K)">Ctrl K</button>
         </div>
 
         <!-- Presence & Custom Mood Bar -->
@@ -123,6 +124,9 @@
       </div>
 
       <section class="messages-feed" id="messages-feed"></section>
+      <button type="button" class="scroll-bottom-pill hidden" id="btn-scroll-bottom" title="Jump to Latest Messages">
+        ↓ Jump to Latest
+      </button>
       <div class="typing-bar hidden" id="typing-bar"></div>
       <!-- Live Chunked Encrypted File Transfer Progress Bar -->
       <div class="transfer-bar hidden glass-panel" id="transfer-bar"></div>
@@ -304,6 +308,7 @@
     </aside>
   </div>
 
+  <div class="mobile-backdrop hidden" id="mobile-backdrop"></div>
   <div class="ring-overlay hidden" id="ring-overlay"></div>
   <div class="meeting-overlay hidden" id="meeting-overlay"></div>
   <div class="modal-backdrop hidden" id="modal-backdrop">

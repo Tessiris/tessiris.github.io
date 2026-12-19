@@ -3,9 +3,9 @@
 // TESSIRIS by Quasar Labs — Production Real-User Encrypted Communications Controller
 // Zero fake contacts · Zero database · Zero-Knowledge #k= hash-fragment rooms · Real P2P WebRTC
 
-import { sound } from "./sound.js?v=1797705882";
-import { escapeHtml, highlightCode, LANG_EXT_MAP, renderMarkdown } from "./markdown.js?v=1797705882";
-import { initDynamicLighting } from "./fx.js?v=1797705882";
+import { sound } from "./sound.js?v=1797715000";
+import { escapeHtml, highlightCode, LANG_EXT_MAP, renderMarkdown } from "./markdown.js?v=1797715000";
+import { initDynamicLighting } from "./fx.js?v=1797715000";
 import {
   DmIdentity,
   RoomQuantumCipher,
@@ -16,9 +16,9 @@ import {
   generateRoomSecretB64Url,
   isStaticMode,
   toB64,
-} from "./crypto_client.js?v=1797705882";
-import { CallStageController } from "./webrtc_stage.js?v=1797705882";
-import { P2PFileEngine } from "./p2p_transfer.js?v=1797705882";
+} from "./crypto_client.js?v=1797715000";
+import { CallStageController } from "./webrtc_stage.js?v=1797715000";
+import { P2PFileEngine } from "./p2p_transfer.js?v=1797715000";
 
 // Production Cloudflare Workers zero-retention relay URL (RAM-only, 0 bytes stored)
 const DEFAULT_CLOUD_RELAY_URL = "wss://tessiris-github-io.therealrickprime.workers.dev/ws";
@@ -1322,6 +1322,7 @@ function renderSidebar() {
 
   list.querySelectorAll("[data-room-id]").forEach((el) => {
     el.addEventListener("click", async () => {
+      setMobileDrawer(false);
       state.directoryOpen = false;
       $("#rooms-hub-overlay").classList.add("hidden");
       if (state.activeFolder === "explore") state.activeFolder = "all";
@@ -1384,6 +1385,7 @@ function renderChatHeader() {
 
   header.innerHTML = `
     <div class="chat-header-left">
+      <button type="button" class="icon-btn mobile-menu-btn" id="btn-mobile-drawer" title="Open Rooms &amp; Navigation">☰</button>
       <div class="avatar avatar-md ${room.avatarColor}">${escapeHtml(room.initials)}</div>
       <div class="chat-header-info">
         <div class="chat-header-name">
@@ -1425,6 +1427,7 @@ function renderChatHeader() {
     </div>
   `;
 
+  header.querySelector("#btn-mobile-drawer")?.addEventListener("click", () => setMobileDrawer(true));
   header.querySelector("#btn-open-safety-modal")?.addEventListener("click", () => openSafetyModal(room));
   header.querySelector("#btn-hdr-members")?.addEventListener("click", () => {
     state.inspectorOpen = true;
@@ -1465,10 +1468,38 @@ function renderChatHeader() {
   }
 }
 
-function renderMessages() {
+let lastRenderedRoomId = null;
+
+function fmtDayLabel(ts) {
+  const d = new Date(ts);
+  const now = new Date();
+  const sameDay = (a, b) => a.getFullYear() === b.getFullYear() && a.getMonth() === b.getMonth() && a.getDate() === b.getDate();
+  if (sameDay(d, now)) return "Today";
+  const yest = new Date(now);
+  yest.setDate(now.getDate() - 1);
+  if (sameDay(d, yest)) return "Yesterday";
+  return d.toLocaleDateString([], { month: "short", day: "numeric", year: "numeric" });
+}
+
+function updateScrollBottomPill() {
+  const feed = $("#messages-feed");
+  const pill = $("#btn-scroll-bottom");
+  if (!feed || !pill) return;
+  const distFromBottom = feed.scrollHeight - feed.scrollTop - feed.clientHeight;
+  pill.classList.toggle("hidden", distFromBottom < 140);
+}
+
+function renderMessages(forceScrollBottom = false) {
   const room = getActiveRoom();
   if (!room) return;
   const feed = $("#messages-feed");
+
+  const switchedRoom = lastRenderedRoomId !== room.id;
+  const prevDistFromBottom = feed.scrollHeight - feed.scrollTop - feed.clientHeight;
+  const prevScrollTop = feed.scrollTop;
+  const shouldStickBottom = forceScrollBottom || switchedRoom || prevDistFromBottom < 95;
+  lastRenderedRoomId = room.id;
+
   const allMsgs = state.messagesByRoom[room.id] || [];
   const q = state.inChatSearchQuery.trim().toLowerCase();
   const visible = q
@@ -1484,7 +1515,7 @@ function renderMessages() {
       <strong>🛡️ TESSIRIS End-to-End Encrypted ${room.type === "dm" ? "Direct Message" : "Room"}</strong> ·
       ${
         room.type === "vault"
-          ? "Encrypted locally on your device (`AES-256-GCM Dual-Cascade`). Zero bytes ever leave this browser."
+          ? "Encrypted locally on your device (<code>AES-256-GCM Dual-Cascade</code>). Zero bytes ever leave this browser."
           : room.type === "dm"
             ? `Private 1-on-1 channel with <strong>${escapeHtml(room.name)}</strong> · ECDH P-384 Pairwise E2EE · SAS <strong>${(room.sasEmojis || []).join(" ")}</strong> (<code>${escapeHtml(room.sasHex || "")}</code>).`
             : `Zero-Retention Relay (0 bytes stored) · Room <code>#${escapeHtml(room.id)}</code> · Epoch #${room.epoch} · Verify SAS <strong>${(room.sasEmojis || []).join(" ")}</strong> (<code>${escapeHtml(room.sasHex || "")}</code>).`
@@ -1499,8 +1530,23 @@ function renderMessages() {
     </div>
   `;
 
+  let lastDayKey = "";
   const msgsHtml = visible
-    .map((m) => {
+    .map((m, idx) => {
+      const d = new Date(m.timestamp || Date.now());
+      const dayKey = `${d.getFullYear()}-${d.getMonth()}-${d.getDate()}`;
+      const dayDividerHtml =
+        dayKey !== lastDayKey
+          ? `<div class="date-divider"><span>${escapeHtml(fmtDayLabel(m.timestamp || Date.now()))}</span></div>`
+          : "";
+      const prev = idx > 0 ? visible[idx - 1] : null;
+      const isGrouped =
+        Boolean(prev) &&
+        dayKey === lastDayKey &&
+        prev.senderId === m.senderId &&
+        Math.abs((m.timestamp || 0) - (prev.timestamp || 0)) < 180000;
+      lastDayKey = dayKey;
+
       const isOut = m.senderId === state.profile.userId;
       const replyMsg = m.replyToId ? allMsgs.find((x) => x.id === m.replyToId) : null;
       const ttlLeft = m.expiresAt ? Math.max(0, Math.ceil((m.expiresAt - Date.now()) / 1000)) : null;
@@ -1581,7 +1627,7 @@ function renderMessages() {
                 <span class="tile-badge" style="position:absolute;top:8px;left:8px;">🎬 E2EE VIDEO · ${sizeKb}</span>
               </div>
               <div class="attach-meta" style="display:flex;justify-content:space-between;align-items:center;gap:8px;">
-                <span style="truncate;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:210px;">${escapeHtml(m.attachment.name)}</span>
+                <span style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:210px;">${escapeHtml(m.attachment.name)}</span>
                 <a href="${m.attachment.dataUrl}" download="${escapeHtml(m.attachment.name)}" style="color:var(--cyan);font-weight:600;flex-shrink:0;">⬇ Save</a>
               </div>
             </div>`;
@@ -1631,12 +1677,12 @@ function renderMessages() {
             </div>`
           : "";
 
-      return `
-        <div class="msg-row ${isOut ? "outgoing" : "incoming"}" data-msg-id="${m.id}">
-          ${!isOut ? `<div class="avatar avatar-xs ${m.senderAvatarColor}" data-dm-sender="${escapeHtml(m.senderId)}" data-dm-sender-name="${escapeHtml(m.senderName)}" data-dm-sender-init="${escapeHtml(m.senderInitials)}" data-dm-sender-color="${escapeHtml(m.senderAvatarColor)}" style="cursor:pointer;" title="Click to Direct Message ${escapeHtml(m.senderName)}">${escapeHtml(m.senderInitials)}</div>` : ""}
+      return `${dayDividerHtml}
+        <div class="msg-row ${isOut ? "outgoing" : "incoming"} ${isGrouped ? "grouped" : ""}" data-msg-id="${m.id}">
+          ${!isOut && !isGrouped ? `<div class="avatar avatar-xs ${m.senderAvatarColor}" data-dm-sender="${escapeHtml(m.senderId)}" data-dm-sender-name="${escapeHtml(m.senderName)}" data-dm-sender-init="${escapeHtml(m.senderInitials)}" data-dm-sender-color="${escapeHtml(m.senderAvatarColor)}" style="cursor:pointer;" title="Click to Direct Message ${escapeHtml(m.senderName)}">${escapeHtml(m.senderInitials)}</div>` : ""}
           <div>
             <div class="msg-bubble">
-              ${!isOut ? `<div class="msg-sender" data-dm-sender="${escapeHtml(m.senderId)}" data-dm-sender-name="${escapeHtml(m.senderName)}" data-dm-sender-init="${escapeHtml(m.senderInitials)}" data-dm-sender-color="${escapeHtml(m.senderAvatarColor)}" style="cursor:pointer;" title="Click to Direct Message ${escapeHtml(m.senderName)}">${escapeHtml(m.senderName)} ${m.senderId !== "quasar-bot-edge" && room.type !== "dm" ? `<span style="font-size:10px;opacity:0.65;font-weight:500;">· DM</span>` : ""}</div>` : ""}
+              ${!isOut && !isGrouped ? `<div class="msg-sender" data-dm-sender="${escapeHtml(m.senderId)}" data-dm-sender-name="${escapeHtml(m.senderName)}" data-dm-sender-init="${escapeHtml(m.senderInitials)}" data-dm-sender-color="${escapeHtml(m.senderAvatarColor)}" style="cursor:pointer;" title="Click to Direct Message ${escapeHtml(m.senderName)}">${escapeHtml(m.senderName)} ${m.senderId !== "quasar-bot-edge" && room.type !== "dm" ? `<span style="font-size:10px;opacity:0.65;font-weight:500;">· DM</span>` : ""}</div>` : ""}
               ${
                 replyMsg
                   ? `<div class="msg-reply-quote"><strong>${escapeHtml(replyMsg.senderName)}</strong>: ${escapeHtml((replyMsg.text || "Media").slice(0, 72))}</div>`
@@ -1648,7 +1694,7 @@ function renderMessages() {
               ${attachHtml}
               ${reactionsHtml}
               <div class="msg-footer">
-                ${ttlLeft !== null ? `<span style="color:var(--amber);font-weight:700;">🔥 ${ttlLeft}s</span>` : ""}
+                ${ttlLeft !== null ? `<span data-expires-at="${m.expiresAt}" style="color:var(--amber);font-weight:700;">🔥 ${ttlLeft}s</span>` : ""}
                 <span>E${m.envelope?.epoch || 1}·#${m.envelope?.messageIndex ?? 0}</span>
                 <span>${fmtTime(m.timestamp)}</span>
                 ${isOut ? `<span style="color:#67e8f9;font-weight:700;">✓✓</span>` : ""}
@@ -1657,7 +1703,8 @@ function renderMessages() {
             <div class="msg-actions">
               <button class="msg-action-btn" data-reply-id="${m.id}">↩ Reply</button>
               <button class="msg-action-btn" data-quick-react="${m.id}">😊 React</button>
-              <button class="msg-action-btn" data-inspect-msg="${m.id}">🔐 Inspect Ciphertext</button>
+              ${m.text ? `<button class="msg-action-btn" data-copy-msg="${m.id}">📋 Copy</button>` : ""}
+              <button class="msg-action-btn" data-inspect-msg="${m.id}">🔐 Ciphertext</button>
               <button class="msg-action-btn" data-pin-msg="${m.id}">📌 Pin</button>
               ${isOut ? `<button class="msg-action-btn" data-del-msg="${m.id}">🗑</button>` : ""}
             </div>
@@ -1667,7 +1714,12 @@ function renderMessages() {
     .join("");
 
   feed.innerHTML = bannerHtml + msgsHtml;
-  feed.scrollTop = feed.scrollHeight;
+  if (shouldStickBottom) {
+    feed.scrollTop = feed.scrollHeight;
+  } else {
+    feed.scrollTop = prevScrollTop;
+  }
+  updateScrollBottomPill();
 
   feed.querySelector("#banner-copy-invite")?.addEventListener("click", () => copyCurrentInviteLink());
 
@@ -1710,6 +1762,16 @@ function renderMessages() {
       state.replyToId = btn.dataset.replyId;
       renderReplyBar();
       $("#message-input").focus();
+    });
+  });
+
+  feed.querySelectorAll("[data-copy-msg]").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      const target = allMsgs.find((x) => x.id === btn.dataset.copyMsg);
+      if (target?.text) {
+        navigator.clipboard?.writeText(target.text).catch(() => {});
+        showToast("📋 Message copied to clipboard");
+      }
     });
   });
 
@@ -2191,7 +2253,7 @@ async function sendChunkedEncryptedFile(file, preferredCat = "document") {
   activeOutboundTransfer = null;
   renderTransferBar();
   sound.playPop(true);
-  renderMessages();
+  renderMessages(true);
   renderSidebar();
 }
 
@@ -2956,7 +3018,7 @@ async function sendMessage({ text = "", voiceNote = null, attachment = null, pol
   }
 
   sound.playPop(true);
-  renderMessages();
+  renderMessages(true);
   renderSidebar();
   if (state.inspectorOpen) renderInspector();
 
@@ -3744,9 +3806,12 @@ async function init() {
     setTimeout(() => openPresenceModal(true), 350);
   }
 
-  // Disappearing messages countdown & typing expiry
+  // Optimized Disappearing Messages & Typing Bar Ticker (in-place countdowns, zero DOM thrash!)
   window.setInterval(() => {
-    renderTypingBar();
+    if (document.hidden) return;
+    if (state.typingPeers.size > 0 || !$("#typing-bar")?.classList.contains("hidden")) {
+      renderTypingBar();
+    }
     const room = getActiveRoom();
     if (!room) return;
     const msgs = state.messagesByRoom[room.id] || [];
@@ -3756,8 +3821,14 @@ async function init() {
     state.messagesByRoom[room.id] = msgs.filter((m) => !m.expiresAt || m.expiresAt > now);
     if (state.messagesByRoom[room.id].length !== before) {
       showToast("🔥 Disappearing message purged");
+      renderMessages();
+    } else {
+      document.querySelectorAll("[data-expires-at]").forEach((el) => {
+        const exp = Number(el.dataset.expiresAt || 0);
+        const rem = Math.max(0, Math.ceil((exp - now) / 1000));
+        el.textContent = `🔥 ${rem}s`;
+      });
     }
-    renderMessages();
   }, 1000);
 
   // Event Bindings
@@ -3814,9 +3885,9 @@ async function init() {
     if (state.inspectorOpen) renderInspector();
   });
 
-  // Auto-refresh Public Rooms Directory every 10s while open so friend-created rooms pop in live
+  // Auto-refresh Public Rooms Directory every 10s while visible so friend-created rooms pop in live
   window.setInterval(() => {
-    if (state.directoryOpen) fetchPublicDirectory();
+    if (state.directoryOpen && !document.hidden) fetchPublicDirectory();
   }, 10000);
 
   // --- Expandable Obsidian Code Studio Applet ---
@@ -4145,14 +4216,211 @@ async function init() {
   $("#btn-open-legal")?.addEventListener("click", openLegalModal);
 
   $("#btn-theme-toggle").addEventListener("click", () => {
-    document.documentElement.classList.toggle("light");
-    document.documentElement.classList.toggle("dark");
+    const next = document.documentElement.classList.contains("light") ? "dark" : "light";
+    applyTheme(next);
   });
 
   $("#modal-backdrop").addEventListener("click", (e) => {
     if (e.target.id === "modal-backdrop") closeModal();
   });
+
+  // Mobile Drawer Backdrop & Sticky Scroll-to-Bottom Pill
+  $("#mobile-backdrop")?.addEventListener("click", () => setMobileDrawer(false));
+  $("#messages-feed")?.addEventListener("scroll", updateScrollBottomPill, { passive: true });
+  $("#btn-scroll-bottom")?.addEventListener("click", () => {
+    const feed = $("#messages-feed");
+    feed?.scrollTo({ top: feed.scrollHeight, behavior: "smooth" });
+  });
+
+  // Ctrl+K Quick Switcher & Global Keyboard Shortcuts
+  $("#btn-open-cmdk")?.addEventListener("click", openCommandPalette);
+  document.addEventListener("keydown", async (e) => {
+    if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "k") {
+      e.preventDefault();
+      openCommandPalette();
+      return;
+    }
+    if (e.key === "Escape") {
+      if (!$("#modal-backdrop")?.classList.contains("hidden")) {
+        closeModal();
+        return;
+      }
+      $("#emoji-picker-menu")?.classList.add("hidden");
+      $("#attach-menu")?.classList.add("hidden");
+      if (!$("#code-studio-applet")?.classList.contains("hidden")) {
+        $("#code-studio-applet").classList.add("hidden");
+        return;
+      }
+      if (state.inChatSearchOpen) {
+        state.inChatSearchOpen = false;
+        state.inChatSearchQuery = "";
+        $("#inchat-search-bar")?.classList.add("hidden");
+        syncHeaderButtonStates();
+        renderMessages();
+        return;
+      }
+      setMobileDrawer(false);
+      return;
+    }
+    if (e.altKey && (e.key === "ArrowUp" || e.key === "ArrowDown") && state.rooms.length > 1) {
+      e.preventDefault();
+      const idx = state.rooms.findIndex((r) => r.id === state.activeRoomId);
+      const delta = e.key === "ArrowDown" ? 1 : -1;
+      const nextRoom = state.rooms[(idx + delta + state.rooms.length) % state.rooms.length];
+      if (nextRoom) {
+        state.directoryOpen = false;
+        $("#rooms-hub-overlay")?.classList.add("hidden");
+        state.activeRoomId = nextRoom.id;
+        nextRoom.unread = 0;
+        await ensureRoomCipher(nextRoom);
+        connectActiveRoomRelay();
+        renderAll();
+      }
+    }
+  });
 }
+
+function setMobileDrawer(open) {
+  $("#app")?.classList.toggle("mobile-drawer-open", Boolean(open));
+  $("#mobile-backdrop")?.classList.toggle("hidden", !open);
+}
+
+function applyTheme(mode) {
+  const isLight = mode === "light";
+  document.documentElement.classList.toggle("light", isLight);
+  document.documentElement.classList.toggle("dark", !isLight);
+  try { localStorage.setItem("tessiris_theme", isLight ? "light" : "dark"); } catch {}
+  const metaTheme = document.querySelector('meta[name="theme-color"]');
+  if (metaTheme) metaTheme.setAttribute("content", isLight ? "#e6edf5" : "#05080f");
+  const icon = $("#theme-icon");
+  if (icon) {
+    icon.innerHTML = isLight
+      ? '<path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z"/>'
+      : '<circle cx="12" cy="12" r="4"/><path d="M12 2v2"/><path d="M12 20v2"/><path d="m4.93 4.93 1.41 1.41"/><path d="m17.66 17.66 1.41 1.41"/><path d="M2 12h2"/><path d="M20 12h2"/><path d="m6.34 17.66-1.41 1.41"/><path d="m19.07 4.93-1.41 1.41"/>';
+  }
+}
+
+function openCommandPalette() {
+  const buildItems = (query) => {
+    const q = query.trim().toLowerCase();
+    const items = [];
+    for (const r of state.rooms) {
+      items.push({
+        icon: r.type === "dm" ? "💬" : r.type === "vault" ? "🔐" : r.type === "password" ? "🔒" : "🌐",
+        title: r.name,
+        sub: r.type === "dm" ? "Direct Private Message" : `#${r.id}`,
+        kbd: "Room",
+        run: async () => {
+          state.directoryOpen = false;
+          $("#rooms-hub-overlay")?.classList.add("hidden");
+          state.activeRoomId = r.id;
+          r.unread = 0;
+          await ensureRoomCipher(r);
+          connectActiveRoomRelay();
+          renderAll();
+        },
+      });
+    }
+    for (const p of state.livePeers) {
+      items.push({
+        icon: "👤",
+        title: `Direct Message ${p.displayName}`,
+        sub: `ECDH P-384 Pairwise E2EE · Online now`,
+        kbd: "DM",
+        run: () => openDirectMessageWithPeer(p, true),
+      });
+    }
+    items.push(
+      { icon: "➕", title: "Create Encrypted Room", sub: "Public, Passworded, or Unlisted #k= Room", kbd: "Action", run: () => openCreateRoomModal() },
+      { icon: "🌐", title: "Browse Public Encrypted Rooms", sub: "Open live Cloudflare Rooms Directory", kbd: "Dir", run: () => { state.directoryOpen = true; state.activeFolder = "explore"; fetchPublicDirectory(); renderRoomsDirectory(); renderFolderRail(); renderSidebar(); } },
+      { icon: "🎬", title: "Open Channel Media Vault", sub: "Browse Videos, Photos, Audio & Files", kbd: "Media", run: () => { state.inspectorOpen = true; state.inspectorTab = "media"; $("#app").classList.remove("inspector-closed"); renderInspector(); } },
+      { icon: "💻", title: "Toggle Code Studio Applet", sub: "PowerShell, Python, Rust, JS syntax editor", kbd: "Code", run: () => $("#btn-insert-code")?.click() },
+      { icon: "🎥", title: "Launch HD Encrypted Video Meeting", sub: "Start WebRTC call in current room", kbd: "Call", run: () => launchActiveRoomMeeting("video") },
+      { icon: "⚛️", title: "Rotate Room Key (PQ Ratchet)", sub: "Advance cryptographic epoch now", kbd: "PQ", run: () => executeKeyRatchet() },
+      { icon: "🌗", title: "Toggle Dark / High-Contrast Light Theme", sub: "Switch Obsidian Dark ↔ Crystal Light", kbd: "Theme", run: () => applyTheme(document.documentElement.classList.contains("light") ? "dark" : "light") },
+      { icon: "🗣️", title: "Start / Stop Voice-to-Text Dictation", sub: "Speak directly into the message box", kbd: "Voice", run: () => $("#btn-voice-type")?.click() }
+    );
+    return q ? items.filter((it) => `${it.title} ${it.sub} ${it.kbd}`.toLowerCase().includes(q)) : items;
+  };
+
+  openModal(`
+    <div class="modal-head" style="margin-bottom:10px;padding-bottom:8px;">
+      <h3 class="modal-title">⚡ Quick Switcher &amp; Commands</h3>
+      <span class="cmdk-kbd">ESC to close</span>
+    </div>
+    <input type="text" class="cmdk-input" id="cmdk-input" placeholder="Jump to room, DM a peer, or run a command..." autocomplete="off" />
+    <div class="cmdk-list" id="cmdk-list"></div>
+    <div style="margin-top:10px;font-size:10.5px;color:var(--text-muted);display:flex;justify-content:space-between;font-family:var(--font-mono);">
+      <span>↑↓ Navigate · Enter Run</span>
+      <span>Alt+↑↓ Switch Rooms · Ctrl+K Palette</span>
+    </div>
+  `);
+
+  const inp = $("#cmdk-input");
+  const listEl = $("#cmdk-list");
+  let selectedIdx = 0;
+  let current = [];
+
+  const renderList = () => {
+    current = buildItems(inp.value);
+    if (selectedIdx >= current.length) selectedIdx = Math.max(0, current.length - 1);
+    listEl.innerHTML =
+      current.length === 0
+        ? `<div style="padding:14px;text-align:center;font-size:12px;color:var(--text-muted);">No matching rooms or commands</div>`
+        : current
+            .map(
+              (it, i) => `
+          <button type="button" class="cmdk-item ${i === selectedIdx ? "selected" : ""}" data-cmdk-idx="${i}">
+            <div class="cmdk-item-left">
+              <span style="font-size:16px;">${it.icon}</span>
+              <div>
+                <div class="cmdk-item-title">${escapeHtml(it.title)}</div>
+                <div class="cmdk-item-sub">${escapeHtml(it.sub)}</div>
+              </div>
+            </div>
+            <span class="cmdk-kbd">${escapeHtml(it.kbd)}</span>
+          </button>`
+            )
+            .join("");
+
+    listEl.querySelectorAll("[data-cmdk-idx]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const chosen = current[Number(btn.dataset.cmdkIdx)];
+        closeModal();
+        chosen?.run();
+      });
+    });
+  };
+
+  inp.addEventListener("input", () => {
+    selectedIdx = 0;
+    renderList();
+  });
+  inp.addEventListener("keydown", (e) => {
+    if (e.key === "ArrowDown") {
+      e.preventDefault();
+      selectedIdx = Math.min(current.length - 1, selectedIdx + 1);
+      renderList();
+    } else if (e.key === "ArrowUp") {
+      e.preventDefault();
+      selectedIdx = Math.max(0, selectedIdx - 1);
+      renderList();
+    } else if (e.key === "Enter" && current[selectedIdx]) {
+      e.preventDefault();
+      const chosen = current[selectedIdx];
+      closeModal();
+      chosen.run();
+    }
+  });
+
+  renderList();
+  setTimeout(() => inp.focus(), 20);
+}
+
+try {
+  const savedTheme = localStorage.getItem("tessiris_theme");
+  if (savedTheme === "light" || savedTheme === "dark") applyTheme(savedTheme);
+} catch {}
 
 initDynamicLighting();
 init();

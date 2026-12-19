@@ -442,7 +442,7 @@ html, body {
 .search-box input {
   width: 100%;
   height: 36px;
-  padding: 0 12px 0 33px;
+  padding: 0 54px 0 33px;
   border-radius: 11px;
   border: 1px solid var(--border-subtle);
   background: var(--bg-elevated);
@@ -450,6 +450,24 @@ html, body {
   font-size: 12.5px;
   outline: none;
   transition: border-color 0.15s;
+}
+.kbd-hint-btn {
+  position: absolute;
+  right: 7px;
+  padding: 2px 6px;
+  border-radius: 6px;
+  border: 1px solid var(--border-subtle);
+  background: var(--bg-panel);
+  color: var(--text-muted);
+  font-family: var(--font-mono);
+  font-size: 9.5px;
+  font-weight: 700;
+  cursor: pointer;
+  transition: all 0.15s ease;
+}
+.kbd-hint-btn:hover {
+  border-color: var(--cyan);
+  color: var(--cyan);
 }
 .search-box input:focus { border-color: var(--cyan-deep); }
 
@@ -3450,7 +3468,218 @@ html.light .chat-pane.drag-over::after {
   color: #075985;
 }
 
+/* ============================================================================
+   Day Dividers, Message Grouping, Jump-to-Latest Pill, Ctrl+K Command Palette,
+   CPU/GPU Rendering Optimizations & True Mobile / Android PWA Responsive Drawer
+   ============================================================================ */
+
+/* GPU / Battery Optimization: Pause all ambient animations when tab is hidden */
+body.tab-hidden *,
+body.tab-hidden *::before,
+body.tab-hidden *::after {
+  animation-play-state: paused !important;
+}
+
+/* Smooth 60fps virtualized layout on long rooms */
+.msg-row {
+  content-visibility: auto;
+  contain-intrinsic-size: auto 76px;
+}
+
+/* Telegram / Signal Style Floating Date Divider */
+.date-divider {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  margin: 6px 0 2px;
+  user-select: none;
+}
+.date-divider span {
+  padding: 3px 12px;
+  border-radius: 999px;
+  font-size: 10.5px;
+  font-weight: 700;
+  font-family: var(--font-mono);
+  letter-spacing: 0.04em;
+  background: color-mix(in srgb, var(--bg-elevated) 85%, transparent);
+  border: 1px solid var(--border-subtle);
+  color: var(--text-secondary);
+  backdrop-filter: blur(8px);
+}
+
+/* Compact Consecutive Message Grouping (same sender within 3 minutes) */
+.msg-row.grouped {
+  margin-top: -9px;
+}
+.msg-row.grouped.incoming {
+  padding-left: 38px;
+}
+.msg-row.grouped.incoming .msg-bubble {
+  border-top-left-radius: 14px;
+}
+.msg-row.grouped.outgoing .msg-bubble {
+  border-top-right-radius: 14px;
+}
+
+/* Floating Jump-to-Latest Pill */
+.scroll-bottom-pill {
+  position: absolute;
+  right: 22px;
+  bottom: 112px;
+  z-index: 18;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 7px 14px;
+  border-radius: 999px;
+  border: 1px solid var(--border-strong);
+  background: color-mix(in srgb, var(--bg-panel) 92%, transparent);
+  color: var(--cyan);
+  font-size: 12px;
+  font-weight: 700;
+  cursor: pointer;
+  backdrop-filter: blur(12px);
+  box-shadow: 0 10px 26px rgba(0, 0, 0, 0.35), 0 0 14px var(--beam-glow);
+  animation: msgIn 0.16s ease;
+  transition: transform 0.16s ease, box-shadow 0.16s ease;
+}
+.scroll-bottom-pill:hover {
+  transform: translateY(-2px);
+  box-shadow: 0 12px 28px rgba(0, 0, 0, 0.42), 0 0 22px var(--beam-glow);
+}
+
+/* Ctrl+K Quick Switcher & Command Palette */
+.cmdk-input {
+  width: 100%;
+  padding: 11px 14px;
+  border-radius: 12px;
+  border: 1px solid var(--border-strong);
+  background: var(--bg-elevated);
+  color: var(--text-primary);
+  font-size: 14px;
+  outline: none;
+  margin-bottom: 10px;
+}
+.cmdk-list {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  max-height: 320px;
+  overflow-y: auto;
+}
+.cmdk-item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  width: 100%;
+  padding: 9px 11px;
+  border-radius: 11px;
+  border: 1px solid transparent;
+  background: transparent;
+  color: var(--text-primary);
+  text-align: left;
+  cursor: pointer;
+  transition: all 0.12s ease;
+}
+.cmdk-item:hover,
+.cmdk-item.selected {
+  background: var(--bg-active);
+  border-color: var(--border-strong);
+}
+.cmdk-item-left {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+}
+.cmdk-item-title {
+  font-size: 13px;
+  font-weight: 600;
+}
+.cmdk-item-sub {
+  font-size: 11px;
+  color: var(--text-secondary);
+}
+.cmdk-kbd {
+  font-family: var(--font-mono);
+  font-size: 10px;
+  padding: 2px 6px;
+  border-radius: 6px;
+  background: var(--bg-elevated);
+  border: 1px solid var(--border-subtle);
+  color: var(--text-muted);
+  flex-shrink: 0;
+}
+
+/* Mobile / Android PWA Drawer Controls */
+.mobile-menu-btn {
+  display: none;
+}
+.mobile-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 34;
+  background: rgba(3, 6, 14, 0.62);
+  backdrop-filter: blur(4px);
+}
+
 @media (max-width: 1140px) {
   .app-shell { grid-template-columns: 64px 270px minmax(0, 1fr) 0px; }
   .inspector-pane { position: fixed; right: 0; top: 0; bottom: 0; width: 340px; z-index: 40; box-shadow: var(--shadow-lg); }
+}
+
+@media (max-width: 860px) {
+  .app-shell,
+  .app-shell.inspector-closed {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .mobile-menu-btn {
+    display: inline-flex;
+  }
+  .nav-rail {
+    position: fixed;
+    left: 0;
+    top: 0;
+    bottom: 0;
+    width: 64px;
+    z-index: 36;
+    transform: translateX(-110%);
+    transition: transform 0.22s cubic-bezier(0.22, 1, 0.36, 1);
+  }
+  .sidebar-pane {
+    position: fixed;
+    left: 64px;
+    top: 0;
+    bottom: 0;
+    width: min(290px, calc(100vw - 64px));
+    z-index: 35;
+    box-shadow: var(--shadow-lg);
+    transform: translateX(-140%);
+    transition: transform 0.22s cubic-bezier(0.22, 1, 0.36, 1);
+  }
+  .app-shell.mobile-drawer-open .nav-rail,
+  .app-shell.mobile-drawer-open .sidebar-pane {
+    transform: translateX(0);
+  }
+  .inspector-pane {
+    width: min(340px, 92vw);
+  }
+  .chat-header {
+    padding: 10px 12px;
+    gap: 8px;
+  }
+  .messages-feed {
+    padding: 14px 12px;
+  }
+  .msg-row {
+    max-width: 90%;
+  }
+  .composer-dock {
+    padding: 8px 10px 12px;
+  }
+  .scroll-bottom-pill {
+    right: 14px;
+    bottom: 106px;
+  }
 }
