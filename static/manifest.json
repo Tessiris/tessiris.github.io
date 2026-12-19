@@ -1,0 +1,24 @@
+{
+  "name": "TESSIRIS — Post-Quantum Communications",
+  "short_name": "Tessiris",
+  "description": "Zero-retention post-quantum encrypted chat, voice notes, and HD P2P video calling by Quasar Labs.",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#05080f",
+  "theme_color": "#05080f",
+  "icons": [
+    {
+      "src": "./assets/tessiris-logo-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any maskable"
+    },
+    {
+      "src": "./assets/tessiris-logo-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any maskable"
+    }
+  ]
+}

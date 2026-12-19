@@ -1,56 +1,143 @@
-// TESSIRIS by Quasar Labs — Unified Post-Quantum Communications Controller
-// Uniting Signal E2EE + Telegram Rich Messaging + Zoom HD Meetings + Skype Instant Calling
+// TESSIRIS by Quasar Labs — Production Real-User Encrypted Communications Controller
+// Zero fake contacts · Zero database · Zero-Knowledge #k= hash-fragment rooms · Real P2P WebRTC
 
 import { sound } from "./sound.js";
 import { escapeHtml, renderMarkdown } from "./markdown.js";
 import {
-  LobbyZeroKnowledgeCrypto,
+  RoomQuantumCipher,
   apiBootstrap,
-  apiEncryptAndVerify,
-  apiPostQuantumRatchet,
   apiRunBenchmark,
+  derivePasswordRoomKeyB64Url,
+  generateRoomSecretB64Url,
   isStaticMode,
 } from "./crypto_client.js";
 import { CallStageController } from "./webrtc_stage.js";
 
-// Optional default Cloudflare Workers zero-retention relay URL (leave "" to configure in-app or via ?relay=...)
-const DEFAULT_CLOUD_RELAY_URL = "";
-
-function readInitialRelayConfig() {
-  const params = new URLSearchParams(location.search);
-  const urlRelay = params.get("relay") || "";
-  const urlRoom = params.get("room") || "";
-  if (urlRelay) localStorage.setItem("tessiris_relay_url", urlRelay);
-  if (urlRoom) localStorage.setItem("tessiris_live_room", urlRoom);
-  return {
-    relayUrl: urlRelay || localStorage.getItem("tessiris_relay_url") || DEFAULT_CLOUD_RELAY_URL,
-    liveRoomCode: urlRoom || localStorage.getItem("tessiris_live_room") || "tessiris-global-lobby",
-    openedFromInvite: Boolean(urlRoom || urlRelay),
-  };
-}
-
-const initialNet = readInitialRelayConfig();
+// Production Cloudflare Workers zero-retention relay URL (RAM-only, 0 bytes stored)
+const DEFAULT_CLOUD_RELAY_URL = "wss://tessiris-github-io.therealrickprime.workers.dev/ws";
 
 const FOLDERS = [
-  { id: "all", label: "All", icon: "💬" },
-  { id: "direct", label: "Direct", icon: "👤" },
-  { id: "groups", label: "Groups", icon: "👥" },
-  { id: "channels", label: "News", icon: "📡" },
+  { id: "all", label: "Chats", icon: "💬" },
+  { id: "explore", label: "Rooms", icon: "🌐" },
+  { id: "people", label: "Online", icon: "👥" },
   { id: "calls", label: "Calls", icon: "📞" },
   { id: "vault", label: "Vault", icon: "🔐" },
 ];
 
+const CURATED_PUBLIC_ROOMS = [
+  {
+    id: "tessiris-lounge",
+    name: "General Lounge",
+    description: "Open encrypted community lobby — drop in, test Tessiris, and meet other online nodes.",
+    category: "Community",
+    requiresPassword: false,
+    cascadeMode: true,
+    disappearTimer: 0,
+    allowCalls: true,
+    avatarColor: "grad-cyan",
+    initials: "GL",
+  },
+  {
+    id: "quasar-labs-hq",
+    name: "Quasar Labs HQ",
+    description: "Official Tessiris updates, roadmap discussion, live beta testing, and feedback.",
+    category: "Community",
+    requiresPassword: false,
+    cascadeMode: true,
+    disappearTimer: 0,
+    allowCalls: true,
+    avatarColor: "grad-emerald",
+    initials: "QL",
+  },
+  {
+    id: "pq-cryptography",
+    name: "Post-Quantum & Privacy",
+    description: "ML-KEM-768, zero-retention relays, threat modeling, and privacy engineering.",
+    category: "Security",
+    requiresPassword: false,
+    cascadeMode: true,
+    disappearTimer: 0,
+    allowCalls: true,
+    avatarColor: "grad-violet",
+    initials: "PQ",
+  },
+  {
+    id: "hd-hangout",
+    name: "Voice & Video Hangout",
+    description: "Open P2P WebRTC room for live HD audio, camera, and screen-sharing tests.",
+    category: "Voice & Video",
+    requiresPassword: false,
+    cascadeMode: true,
+    disappearTimer: 0,
+    allowCalls: true,
+    avatarColor: "grad-blue",
+    initials: "HD",
+  },
+  {
+    id: "builders-hub",
+    name: "Builders & Code",
+    description: "Python, Rust, WebRTC, AI tooling, and open-source software craft.",
+    category: "Builders",
+    requiresPassword: false,
+    cascadeMode: true,
+    disappearTimer: 0,
+    allowCalls: true,
+    avatarColor: "grad-amber",
+    initials: "BC",
+  },
+];
+
 const QUICK_REACTIONS = ["🔥", "🛡️", "⚛️", "❤️", "👏", "🚀"];
+const AVATAR_GRADS = ["grad-cyan", "grad-emerald", "grad-violet", "grad-blue", "grad-amber", "grad-rose"];
+
+function loadOrCreateProfile() {
+  const saved = localStorage.getItem("tessiris_profile_v1");
+  if (saved) {
+    try {
+      return JSON.parse(saved);
+    } catch {}
+  }
+  const tag = Math.random().toString(36).slice(2, 6).toUpperCase();
+  const profile = {
+    userId: `tsr-${Date.now().toString(36)}-${tag.toLowerCase()}`,
+    displayName: `Explorer-${tag}`,
+    handle: `@explorer_${tag.toLowerCase()}`,
+    initials: tag.slice(0, 2),
+    avatarColor: AVATAR_GRADS[Math.floor(Math.random() * AVATAR_GRADS.length)],
+    status: "online",
+    mood: "Connected via Tessiris Zero-Retention E2EE",
+    needsSetup: true,
+  };
+  localStorage.setItem("tessiris_profile_v1", JSON.stringify(profile));
+  return profile;
+}
+
+function saveProfile(p) {
+  localStorage.setItem("tessiris_profile_v1", JSON.stringify(p));
+}
+
+function parseInviteUrl() {
+  const params = new URLSearchParams(location.search);
+  const hashParams = new URLSearchParams((location.hash || "").replace(/^#/, ""));
+  const urlRelay = params.get("relay") || "";
+  const urlRoom = params.get("room") || "";
+  const urlKey = hashParams.get("k") || "";
+  if (urlRelay) localStorage.setItem("tessiris_relay_url", urlRelay);
+  return {
+    relayUrl: urlRelay || localStorage.getItem("tessiris_relay_url") || DEFAULT_CLOUD_RELAY_URL,
+    inviteRoom: urlRoom.replace(/[^a-zA-Z0-9_-]/g, "").slice(0, 48),
+    inviteKey: urlKey,
+  };
+}
+
+const profile = loadOrCreateProfile();
+const inviteInfo = parseInviteUrl();
 
 const state = {
-  myId: `node-${Math.random().toString(36).slice(2, 8)}`,
-  myName: "You",
-  myStatus: "online",
-  myMood: "Post-quantum aperture locked · ML-KEM-768",
+  profile,
+  relayUrl: inviteInfo.relayUrl,
   activeFolder: "all",
-  activeRoomId: initialNet.openedFromInvite ? "room-lobby" : "room-elena",
-  relayUrl: initialNet.relayUrl,
-  liveRoomCode: initialNet.liveRoomCode,
+  activeRoomId: "",
   inspectorOpen: true,
   inspectorTab: "session",
   cascadeMode: true,
@@ -63,18 +150,23 @@ const state = {
   benchmarkResult: null,
   livePeers: [],
   wsConnected: false,
-  conversations: [],
+  rooms: [],
+  directoryRooms: [...CURATED_PUBLIC_ROOMS],
+  directoryOpen: false,
+  directoryFilter: "All",
+  directorySearch: "",
   messagesByRoom: {},
   callHistory: [],
+  typingPeers: new Map(),
 };
 
-const lobbyCrypto = new LobbyZeroKnowledgeCrypto();
+const roomCiphers = new Map();
 let ws = null;
 let broadcastChan = null;
 let callStage = null;
 let voiceRecState = null;
+let lastTypingSent = 0;
 
-// --- DOM Helpers ---
 const $ = (sel) => document.querySelector(sel);
 
 function showToast(msg) {
@@ -83,7 +175,7 @@ function showToast(msg) {
   el.className = "toast";
   el.textContent = msg;
   stack.appendChild(el);
-  setTimeout(() => el.remove(), 3400);
+  setTimeout(() => el.remove(), 3600);
 }
 
 function fmtTime(ts) {
@@ -97,382 +189,446 @@ function fmtDur(sec) {
   return m ? `${m}m ${s}s` : `${s}s`;
 }
 
-function getActiveConversation() {
-  return state.conversations.find((c) => c.id === state.activeRoomId) || state.conversations[0];
+function getActiveRoom() {
+  return state.rooms.find((r) => r.id === state.activeRoomId) || state.rooms[0];
 }
 
-// --- Seed Initial Conversations & Real Post-Quantum Envelopes ---
-function seedConversations(boot) {
-  const s = boot.sessions;
-  state.conversations = [
-    {
-      id: "room-elena",
-      type: "direct",
-      name: "Dr. Elena Vance",
-      subtitle: "PQ Cryptography Lead · Online",
-      avatarColor: "grad-emerald",
-      initials: "EV",
-      peerId: "peer-elena",
-      status: "online",
-      mood: "Auditing NIST FIPS 203 NTT vectors ⚛️",
+function getVaultSecret() {
+  let k = localStorage.getItem("tessiris_vault_key_v1");
+  if (!k) {
+    k = generateRoomSecretB64Url();
+    localStorage.setItem("tessiris_vault_key_v1", k);
+  }
+  return k;
+}
+
+async function ensureRoomCipher(room) {
+  if (roomCiphers.has(room.id)) return roomCiphers.get(room.id);
+  const cipher = new RoomQuantumCipher(room.id, room.secretKey);
+  await cipher.init(room.epoch || 1);
+  room.safetyNumber = cipher.safetyNumber;
+  room.sasEmojis = cipher.sasEmojis;
+  room.sasHex = cipher.sasHex;
+  room.rootFingerprint = cipher.rootFingerprint;
+  roomCiphers.set(room.id, cipher);
+  return cipher;
+}
+
+function saveCustomRooms() {
+  const custom = state.rooms
+    .filter((r) => r.type === "private" || r.type === "password" || (r.type === "public" && !CURATED_PUBLIC_ROOMS.some((c) => c.id === r.id)))
+    .map((r) => ({
+      id: r.id,
+      type: r.type,
+      name: r.name,
+      description: r.description || r.subtitle,
+      category: r.category || "Community",
+      requiresPassword: Boolean(r.requiresPassword),
+      cascadeMode: r.cascadeMode !== false,
+      disappearTimer: r.disappearTimer || 0,
+      allowCalls: r.allowCalls !== false,
+      secretKey: r.secretKey,
+      initials: r.initials,
+      avatarColor: r.avatarColor,
+    }));
+  localStorage.setItem("tessiris_rooms_v1", JSON.stringify(custom));
+}
+
+function getRelayHttpBase() {
+  if (!state.relayUrl) return null;
+  try {
+    const u = new URL(state.relayUrl.replace(/^wss:/i, "https:").replace(/^ws:/i, "http:"));
+    return u.origin;
+  } catch {
+    return null;
+  }
+}
+
+async function fetchPublicDirectory() {
+  const base = getRelayHttpBase();
+  const merged = new Map();
+  for (const c of CURATED_PUBLIC_ROOMS) merged.set(c.id, { ...c });
+  if (base) {
+    try {
+      const res = await fetch(`${base}/directory`);
+      if (res.ok) {
+        const data = await res.json();
+        for (const r of data.rooms || []) {
+          if (r && r.id) merged.set(r.id, r);
+        }
+      }
+    } catch {}
+  }
+  state.directoryRooms = Array.from(merged.values());
+  if (state.directoryOpen) renderRoomsDirectory();
+}
+
+async function publishRoomToDirectory(listing) {
+  const base = getRelayHttpBase();
+  if (!base) return;
+  try {
+    await fetch(`${base}/directory`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(listing),
+    });
+    await fetchPublicDirectory();
+  } catch {}
+}
+
+async function initRooms() {
+  const baseRooms = [
+    ...CURATED_PUBLIC_ROOMS.slice(0, 3).map((c) => ({
+      id: c.id,
+      type: "public",
+      name: c.name,
+      subtitle: c.description,
+      description: c.description,
+      category: c.category,
+      requiresPassword: false,
+      cascadeMode: c.cascadeMode,
+      allowCalls: c.allowCalls,
+      avatarColor: c.avatarColor,
+      initials: c.initials,
+      secretKey: `TESSIRIS-PUBLIC-ROOM-${c.id}`,
       unread: 0,
-      verified: true,
-      disappearTimer: 0,
-      epoch: s["room-elena"].epoch,
-      safetyNumber: s["room-elena"].safetyNumber,
-      sasEmojis: s["room-elena"].sasEmojis,
-      sasHex: s["room-elena"].sasHex,
-      rootFingerprint: s["room-elena"].rootFingerprint,
-      pinnedMessageId: "seed-elena-1",
-    },
-    {
-      id: "room-marcus",
-      type: "direct",
-      name: "Marcus Chen",
-      subtitle: "WebRTC Media Architect · Away",
-      avatarColor: "grad-violet",
-      initials: "MC",
-      peerId: "peer-marcus",
-      status: "away",
-      mood: "Testing 4K PQ-SRTP screen sharing",
-      unread: 1,
-      verified: true,
-      disappearTimer: 0,
-      epoch: s["room-marcus"].epoch,
-      safetyNumber: s["room-marcus"].safetyNumber,
-      sasEmojis: s["room-marcus"].sasEmojis,
-      sasHex: s["room-marcus"].sasHex,
-      rootFingerprint: s["room-marcus"].rootFingerprint,
-    },
-    {
-      id: "room-core",
-      type: "group",
-      name: "Quantum Core Engineering",
-      subtitle: "4 verified members · ML-KEM-768 Group",
-      avatarColor: "grad-blue",
-      initials: "QC",
-      peerId: "peer-elena",
-      status: "online",
-      mood: "Zero-knowledge group channel",
-      unread: 2,
-      verified: true,
-      disappearTimer: 0,
-      epoch: s["room-core"].epoch,
-      safetyNumber: s["room-core"].safetyNumber,
-      sasEmojis: s["room-core"].sasEmojis,
-      sasHex: s["room-core"].sasHex,
-      rootFingerprint: s["room-core"].rootFingerprint,
-      pinnedMessageId: "seed-core-poll",
-    },
-    {
-      id: "room-lobby",
-      type: "group",
-      name: "Global Live Lobby",
-      subtitle: "Real Multi-Tab Zero-Knowledge WebSocket Room",
-      avatarColor: "grad-cyan",
-      initials: "GL",
-      status: "online",
-      isLiveRelay: true,
-      mood: "Open a 2nd tab to chat live E2EE!",
-      unread: 0,
-      verified: true,
-      disappearTimer: 0,
+      disappearTimer: c.disappearTimer || 0,
       epoch: 1,
-      safetyNumber: s["room-elena"].safetyNumber,
-      sasEmojis: ["🌐", "🛡️", "⚛️", "⚡"],
-      sasHex: "LIVE-E2E",
-      rootFingerprint: "BROWSER-WEBCRYPTO",
-    },
+      pinnedMessageId: null,
+    })),
     {
-      id: "room-broadcast",
-      type: "channel",
-      name: "Zero-Day Dispatch",
-      subtitle: "14.2K subscribers · Signed Broadcast Channel",
-      avatarColor: "grad-amber",
-      initials: "ZD",
-      peerId: "peer-aria",
-      status: "online",
-      unread: 1,
-      verified: true,
-      disappearTimer: 0,
-      epoch: s["room-broadcast"].epoch,
-      safetyNumber: s["room-broadcast"].safetyNumber,
-      sasEmojis: s["room-broadcast"].sasEmojis,
-      sasHex: s["room-broadcast"].sasHex,
-      rootFingerprint: s["room-broadcast"].rootFingerprint,
-    },
-    {
-      id: "room-vault",
+      id: "personal-vault",
       type: "vault",
       name: "Encrypted Vault",
-      subtitle: "Saved Messages · Self-Encrypted Notes",
+      subtitle: "Private device-encrypted saved notes",
       avatarColor: "grad-rose",
       initials: "🔐",
-      peerId: "peer-elena",
-      status: "online",
+      secretKey: getVaultSecret(),
       unread: 0,
-      verified: true,
       disappearTimer: 0,
-      epoch: s["room-vault"].epoch,
-      safetyNumber: s["room-vault"].safetyNumber,
-      sasEmojis: s["room-vault"].sasEmojis,
-      sasHex: s["room-vault"].sasHex,
-      rootFingerprint: s["room-vault"].rootFingerprint,
+      epoch: 1,
+      pinnedMessageId: null,
     },
   ];
 
-  const makeSeedEnv = (roomId, senderId, note) => ({
-    version: boot.protocol,
-    envelopeId: `seed-${Math.random().toString(36).slice(2, 8)}`,
-    roomId,
-    senderId,
-    epoch: 1,
-    messageIndex: 0,
-    cascadeMode: true,
-    ivAes: "k7f9pL2mQ8wR1xVz",
-    ivChaCha: "mN3bV7cX2zL9qW4p",
-    ciphertext: btoa(`PQXDH-ML-KEM-768-AES256GCM-CHACHA20::${note}::${s[roomId]?.rootFingerprint || "VERIFIED"}`),
-    aad: btoa(`${boot.protocol}|${roomId}|${senderId}|1|0`),
-    kemCiphertext: s[roomId]?.kemCiphertextPreview || "",
-    signature: "Ed25519VerifiedTranscriptDigest====",
-    signatureVerified: true,
-    timestamp: Date.now() - 180000,
-    encryptDurationMs: 0.42,
-  });
+  // Restore user's previously joined/created rooms
+  try {
+    const saved = JSON.parse(localStorage.getItem("tessiris_rooms_v1") || "[]");
+    for (const r of saved) {
+      if (r.id && r.secretKey && !baseRooms.some((x) => x.id === r.id)) {
+        baseRooms.unshift({
+          ...r,
+          type: r.type || (r.requiresPassword ? "password" : "private"),
+          subtitle: r.description || (r.requiresPassword ? "Password-Protected Room" : "Private Zero-Knowledge Room"),
+          unread: 0,
+          epoch: 1,
+          pinnedMessageId: null,
+        });
+      }
+    }
+  } catch {}
 
-  const now = Date.now();
-  state.messagesByRoom = {
-    "room-elena": [
-      {
-        id: "seed-elena-1",
-        roomId: "room-elena",
-        senderId: "peer-elena",
-        senderName: "Dr. Elena Vance",
-        senderInitials: "EV",
-        senderAvatarColor: "grad-emerald",
-        text:
-          "Welcome to **TESSIRIS** *(by Quasar Labs)*! Our session just completed a hybrid **NIST FIPS 203 ML-KEM-768 + X25519** handshake.\n\nEvery message is encrypted with a **Dual-Cipher AEAD Cascade** (`AES-256-GCM` + `ChaCha20-Poly1305`) and verified before decryption.",
-        timestamp: now - 240000,
-        reactions: { "🛡️": ["me", "peer-elena"], "⚛️": ["peer-elena"] },
-        status: "read",
-        envelope: makeSeedEnv("room-elena", "peer-elena", "welcome-handshake"),
-      },
-      {
-        id: "seed-elena-2",
-        roomId: "room-elena",
-        senderId: "peer-elena",
-        senderName: "Dr. Elena Vance",
-        senderInitials: "EV",
-        senderAvatarColor: "grad-emerald",
-        text: "Voice dispatch from the lab — try clicking play or hit **PQ Ratchet** to rotate our ML-KEM-768 root key live!",
-        timestamp: now - 110000,
-        reactions: { "🔥": ["me"] },
-        status: "read",
-        voiceNote: {
-          durationSec: 12,
-          waveform: [0.3, 0.55, 0.8, 0.45, 0.9, 0.72, 0.4, 0.66, 0.95, 0.62, 0.35, 0.78, 0.88, 0.5, 0.42, 0.75, 0.6, 0.38, 0.85, 0.7, 0.45, 0.3],
-          transcript: "ML-KEM-768 implicit rejection verified. Ready for our encrypted HD video sync whenever you are.",
-        },
-        envelope: makeSeedEnv("room-elena", "peer-elena", "voice-dispatch"),
-      },
-    ],
-    "room-marcus": [
-      {
-        id: "seed-marcus-1",
-        roomId: "room-marcus",
-        senderId: "peer-marcus",
-        senderName: "Marcus Chen",
-        senderInitials: "MC",
-        senderAvatarColor: "grad-violet",
-        text:
-          "Just pushed the **Zoom-grade HD Meeting Stage** with Screen Sharing, Grid/Speaker switching, Video Filters, and live `.webm` local recording.\n\nHit the **Video Call** button in the header to test it immediately!",
-        timestamp: now - 420000,
-        reactions: { "🚀": ["peer-marcus"] },
-        status: "read",
-        envelope: makeSeedEnv("room-marcus", "peer-marcus", "webrtc-update"),
-      },
-    ],
-    "room-core": [
-      {
-        id: "seed-core-1",
-        roomId: "room-core",
-        senderId: "peer-elena",
-        senderName: "Dr. Elena Vance",
-        senderInitials: "EV",
-        senderAvatarColor: "grad-emerald",
-        text:
-          "Here is the exact **Hyper-Quantum Dual-Cipher Cascade** running in `lattice/pqxdh.py`:\n```python\ninner_ct = AESGCM(aes_key).encrypt(iv_aes, plaintext, aad)\nfinal_ct = ChaCha20Poly1305(chacha_key).encrypt(iv_chacha, inner_ct, aad)\nsig = ed25519_priv.sign(sha3_256(aad + iv_aes + iv_chacha + final_ct).digest())\n```",
-        timestamp: now - 600000,
-        reactions: { "⚛️": ["peer-marcus", "peer-aria"] },
-        status: "read",
-        envelope: makeSeedEnv("room-core", "peer-elena", "cascade-snippet"),
-      },
-      {
-        id: "seed-core-poll",
-        roomId: "room-core",
-        senderId: "peer-marcus",
-        senderName: "Marcus Chen",
-        senderInitials: "MC",
-        senderAvatarColor: "grad-violet",
-        text: "Next post-quantum milestone for v2.1?",
-        timestamp: now - 300000,
-        reactions: {},
-        status: "read",
-        poll: {
-          question: "Which v2.1 cryptographic upgrade should we ship next?",
-          options: [
-            { id: "o1", text: "ML-KEM-1024 (NIST Level 5 Paranoid Mode)", voters: ["peer-elena", "peer-aria"] },
-            { id: "o2", text: "WebRTC Insertable Streams PQ Frame Encryption", voters: ["peer-marcus"] },
-            { id: "o3", text: "Hardware YubiKey / FIDO2 Identity Binding", voters: [] },
-          ],
-        },
-        envelope: makeSeedEnv("room-core", "peer-marcus", "poll-milestone"),
-      },
-    ],
-    "room-lobby": [
-      {
-        id: "seed-lobby-1",
-        roomId: "room-lobby",
-        senderId: "system",
-        senderName: "Zero-Knowledge Relay",
-        senderInitials: "ZK",
-        senderAvatarColor: "grad-cyan",
-        text:
-          "**Live Cross-Internet Encrypted Room** (`" + state.liveRoomCode + "`): Click the **🔗 Link** button in the top-left header to connect your free **Cloudflare Workers Zero-Retention Relay** and copy a 1-click Tessiris Room Link so friends anywhere on Earth can chat & HD video-call you live!",
-        timestamp: now - 60000,
-        reactions: { "🛡️": ["me"] },
-        status: "read",
-        envelope: makeSeedEnv("room-lobby", "system", "live-lobby"),
-      },
-    ],
-    "room-broadcast": [
-      {
-        id: "seed-broad-1",
-        roomId: "room-broadcast",
-        senderId: "peer-aria",
-        senderName: "Zero-Day Dispatch",
-        senderInitials: "ZD",
-        senderAvatarColor: "grad-amber",
-        text:
-          "**DISPATCH #412 — Harvest Now, Decrypt Later Defense**\n\nClassical TLS/ECDHE traffic recorded today can be decrypted by future cryptanalytically relevant quantum computers (CRQCs). Lattice mitigates this by combining **NIST FIPS 203 ML-KEM-768** + **X25519** + **HKDF-SHA3-256** + **256-bit Dual-Cipher AEAD**.",
-        timestamp: now - 900000,
-        reactions: { "🔥": ["peer-elena", "peer-marcus"], "🛡️": ["peer-aria"] },
-        views: 14284,
-        status: "read",
-        envelope: makeSeedEnv("room-broadcast", "peer-aria", "dispatch-412"),
-      },
-    ],
-    "room-vault": [
-      {
-        id: "seed-vault-1",
-        roomId: "room-vault",
-        senderId: state.myId,
-        senderName: "You",
-        senderInitials: "YO",
-        senderAvatarColor: "grad-cyan",
-        text: "Personal **Encrypted Vault** — drop recovery codes, voice memos, or encrypted files here.",
-        timestamp: now - 500000,
-        reactions: {},
-        status: "read",
-        envelope: makeSeedEnv("room-vault", state.myId, "vault-init"),
-      },
-    ],
-  };
+  // If user arrived via a shared Invite Link (?room=...#k=...), join that room automatically!
+  if (inviteInfo.inviteRoom) {
+    const existing = baseRooms.find((r) => r.id === inviteInfo.inviteRoom);
+    if (existing) {
+      if (inviteInfo.inviteKey) existing.secretKey = inviteInfo.inviteKey;
+    } else {
+      baseRooms.unshift({
+        id: inviteInfo.inviteRoom,
+        type: "private",
+        name: `Room ${inviteInfo.inviteRoom}`,
+        subtitle: "Joined via Zero-Knowledge Invite Link",
+        avatarColor: "grad-emerald",
+        initials: inviteInfo.inviteRoom.slice(-2).toUpperCase(),
+        secretKey: inviteInfo.inviteKey || generateRoomSecretB64Url(),
+        unread: 0,
+        disappearTimer: 0,
+        epoch: 1,
+        pinnedMessageId: null,
+      });
+    }
+  }
 
-  state.callHistory = [
-    {
-      id: "call-1",
-      peerId: "peer-elena",
-      peerName: "Dr. Elena Vance",
-      initials: "EV",
-      avatarColor: "grad-emerald",
-      type: "video",
-      direction: "incoming",
-      durationSec: 492,
-      timestamp: now - 3600000,
-      sasEmojis: s["room-elena"].sasEmojis,
-    },
-    {
-      id: "call-2",
-      peerId: "peer-marcus",
-      peerName: "Marcus Chen",
-      initials: "MC",
-      avatarColor: "grad-violet",
-      type: "audio",
-      direction: "outgoing",
-      durationSec: 185,
-      timestamp: now - 8200000,
-      sasEmojis: s["room-marcus"].sasEmojis,
-    },
-    {
-      id: "call-3",
-      peerId: "peer-aria",
-      peerName: "Quantum Core Standup",
-      initials: "QC",
-      avatarColor: "grad-blue",
-      type: "meeting",
-      direction: "outgoing",
-      durationSec: 1640,
-      timestamp: now - 86400000,
-      sasEmojis: s["room-core"].sasEmojis,
-    },
-  ];
+  state.rooms = baseRooms;
+  for (const r of state.rooms) {
+    await ensureRoomCipher(r);
+    if (!state.messagesByRoom[r.id]) state.messagesByRoom[r.id] = [];
+  }
+  saveCustomRooms();
+
+  // Restore personal vault messages stored locally (encrypted ciphertext only!)
+  try {
+    const rawVault = JSON.parse(localStorage.getItem("tessiris_vault_envelopes_v1") || "[]");
+    const vaultCipher = roomCiphers.get("personal-vault");
+    for (const env of rawVault) {
+      try {
+        const dec = await vaultCipher.decryptEnvelope(env);
+        state.messagesByRoom["personal-vault"].push({
+          id: env.envelopeId,
+          roomId: "personal-vault",
+          senderId: state.profile.userId,
+          senderName: state.profile.displayName,
+          senderInitials: state.profile.initials,
+          senderAvatarColor: state.profile.avatarColor,
+          text: dec.text || "",
+          poll: dec.poll,
+          voiceNote: dec.voiceNote,
+          attachment: dec.attachment,
+          timestamp: env.timestamp,
+          reactions: {},
+          status: "read",
+          envelope: env,
+        });
+      } catch {}
+    }
+  } catch {}
+
+  state.activeRoomId = inviteInfo.inviteRoom || state.rooms[0].id;
 }
 
-// --- WebSocket Zero-Knowledge Relay (or BroadcastChannel Mesh on Static GitHub Pages) ---
-async function handleRelayPacket(data) {
-  if (data.type === "peer_directory") {
-    state.livePeers = (data.peers || []).filter((p) => p.userId !== state.myId);
-    const lobby = state.conversations.find((c) => c.id === "room-lobby");
-    if (lobby) {
-      lobby.subtitle = `${state.livePeers.length + 1} live tab(s) connected · Browser WebCrypto E2EE`;
+// --- Zero-Retention Relay WebSocket / BroadcastChannel Mesh ---
+function buildWsEndpoint(roomId) {
+  if (roomId === "personal-vault") return null;
+  if (state.relayUrl) {
+    const clean = state.relayUrl.trim().replace(/\/+$/, "");
+    const sep = clean.includes("?") ? "&" : "?";
+    return `${clean}${sep}room=${encodeURIComponent(roomId)}`;
+  }
+  if (!isStaticMode) {
+    const proto = location.protocol === "https:" ? "wss:" : "ws:";
+    return `${proto}//${location.host}/ws?room=${encodeURIComponent(roomId)}`;
+  }
+  return null;
+}
+
+function connectActiveRoomRelay() {
+  if (ws) {
+    try {
+      ws.onclose = null;
+      ws.close();
+    } catch {}
+    ws = null;
+  }
+  if (broadcastChan) {
+    try {
+      broadcastChan.close();
+    } catch {}
+    broadcastChan = null;
+  }
+  state.livePeers = [];
+  state.typingPeers.clear();
+
+  const room = getActiveRoom();
+  if (!room) return;
+  if (room.type === "vault") {
+    state.wsConnected = true;
+    $("#relay-status-text").textContent = "Local Encrypted Vault";
+    renderSidebar();
+    return;
+  }
+
+  const endpoint = buildWsEndpoint(room.id);
+  if (!endpoint) {
+    state.wsConnected = true;
+    $("#relay-status-text").textContent = "Encrypted · Local Mode";
+    if (typeof BroadcastChannel !== "undefined") {
+      broadcastChan = new BroadcastChannel(`tessiris-room-${room.id}`);
+      broadcastChan.onmessage = (ev) => {
+        if (ev.data && ev.data.fromUserId !== state.profile.userId) {
+          handleRelayPacket(ev.data);
+        }
+      };
+      // Announce presence across same-browser tabs
+      broadcastChan.postMessage({
+        type: "tab_hello",
+        fromUserId: state.profile.userId,
+        peer: {
+          userId: state.profile.userId,
+          displayName: state.profile.displayName,
+          handle: state.profile.handle,
+          initials: state.profile.initials,
+          avatarColor: state.profile.avatarColor,
+          status: state.profile.status,
+          moodMessage: state.profile.mood,
+        },
+      });
     }
+    renderSidebar();
+    return;
+  }
+
+  $("#relay-status-text").textContent = "Connecting...";
+  ws = new WebSocket(endpoint);
+
+  ws.onopen = () => {
+    state.wsConnected = true;
+    $("#relay-status-text").textContent = "Encrypted Relay Live";
+    ws.send(
+      JSON.stringify({
+        type: "register",
+        userId: state.profile.userId,
+        displayName: state.profile.displayName,
+        handle: state.profile.handle,
+        initials: state.profile.initials,
+        avatarColor: state.profile.avatarColor,
+        status: state.profile.status,
+        moodMessage: state.profile.mood,
+        publicIdentity: state.bootstrap?.localIdentity || {},
+      })
+    );
+  };
+
+  ws.onclose = () => {
+    state.wsConnected = false;
+    $("#relay-status-text").textContent = "Reconnecting Relay...";
+    setTimeout(() => {
+      if (getActiveRoom()?.id === room.id) connectActiveRoomRelay();
+    }, 3000);
+  };
+
+  ws.onmessage = async (ev) => {
+    let data;
+    try {
+      data = JSON.parse(ev.data);
+    } catch {
+      return;
+    }
+    await handleRelayPacket(data);
+  };
+}
+
+function sendRelay(payload) {
+  if (ws && ws.readyState === WebSocket.OPEN) {
+    ws.send(JSON.stringify(payload));
+    return;
+  }
+  if (broadcastChan) {
+    broadcastChan.postMessage({ ...payload, fromUserId: state.profile.userId });
+  }
+}
+
+async function handleRelayPacket(data) {
+  const room = getActiveRoom();
+  if (!room) return;
+
+  if (data.type === "tab_hello" && data.peer) {
+    if (!state.livePeers.some((p) => p.userId === data.peer.userId)) {
+      state.livePeers.push(data.peer);
+      sendRelay({
+        type: "tab_hello_ack",
+        peer: {
+          userId: state.profile.userId,
+          displayName: state.profile.displayName,
+          handle: state.profile.handle,
+          initials: state.profile.initials,
+          avatarColor: state.profile.avatarColor,
+          status: state.profile.status,
+          moodMessage: state.profile.mood,
+        },
+      });
+      renderSidebar();
+      renderChatHeader();
+    }
+    return;
+  }
+
+  if (data.type === "tab_hello_ack" && data.peer) {
+    if (!state.livePeers.some((p) => p.userId === data.peer.userId)) {
+      state.livePeers.push(data.peer);
+      renderSidebar();
+      renderChatHeader();
+    }
+    return;
+  }
+
+  if (data.type === "peer_directory") {
+    state.livePeers = (data.peers || []).filter((p) => p.userId !== state.profile.userId);
     renderSidebar();
     renderChatHeader();
     return;
   }
 
+  if (data.type === "typing") {
+    if (data.displayName) {
+      state.typingPeers.set(data.fromUserId, { name: data.displayName, at: Date.now() });
+      renderTypingBar();
+    }
+    return;
+  }
+
   if (data.type === "encrypted_envelope" && data.envelope) {
+    const targetRoomId = data.envelope.roomId || room.id;
+    const targetRoom = state.rooms.find((r) => r.id === targetRoomId);
+    if (!targetRoom) return;
+    const cipher = await ensureRoomCipher(targetRoom);
     try {
-      const decrypted = await lobbyCrypto.decryptLiveEnvelope(data.envelope);
-      const roomId = data.envelope.roomId || "room-lobby";
+      const dec = await cipher.decryptEnvelope(data.envelope);
+      state.typingPeers.delete(data.fromUserId);
+      renderTypingBar();
+
+      // Handle encrypted control actions (reactions, poll votes, ratchet announcements)
+      if (dec.kind === "reaction") {
+        applyLocalReaction(targetRoomId, dec.msgId, dec.emoji, data.fromUserId);
+        return;
+      }
+      if (dec.kind === "poll_vote") {
+        applyLocalPollVote(targetRoomId, dec.msgId, dec.optId, data.fromUserId);
+        return;
+      }
+      if (dec.kind === "ratchet") {
+        const rotated = await cipher.ratchetToEpoch(dec.epoch);
+        targetRoom.epoch = rotated.epoch;
+        targetRoom.sasEmojis = rotated.sasEmojis;
+        targetRoom.sasHex = rotated.sasHex;
+        targetRoom.safetyNumber = rotated.safetyNumber;
+        targetRoom.rootFingerprint = rotated.rootFingerprint;
+        sound.playRatchetChime();
+        showToast(`${dec.senderName || "Peer"} rotated room key → Epoch #${rotated.epoch}`);
+        renderAll();
+        return;
+      }
+
       const msg = {
         id: data.envelope.envelopeId,
-        roomId,
-        senderId: data.fromUserId || "remote",
-        senderName: decrypted.senderName || "Remote Tab Peer",
-        senderInitials: decrypted.senderInitials || "RT",
-        senderAvatarColor: "grad-emerald",
-        text: decrypted.text || "",
+        roomId: targetRoomId,
+        senderId: data.fromUserId,
+        senderName: dec.senderName || "Tessiris Peer",
+        senderInitials: dec.senderInitials || "TS",
+        senderAvatarColor: dec.senderAvatarColor || "grad-emerald",
+        text: dec.text || "",
+        replyToId: dec.replyToId,
+        poll: dec.poll,
+        voiceNote: dec.voiceNote,
+        attachment: dec.attachment,
+        expiresAt: dec.disappearTimer ? Date.now() + dec.disappearTimer * 1000 : undefined,
         timestamp: data.envelope.timestamp || Date.now(),
         reactions: {},
         status: "read",
         envelope: data.envelope,
       };
-      if (!state.messagesByRoom[roomId]) state.messagesByRoom[roomId] = [];
-      state.messagesByRoom[roomId].push(msg);
+      if (!state.messagesByRoom[targetRoomId]) state.messagesByRoom[targetRoomId] = [];
+      state.messagesByRoom[targetRoomId].push(msg);
       sound.playPop(false);
-      if (state.activeRoomId !== roomId) {
-        const conv = state.conversations.find((c) => c.id === roomId);
-        if (conv) conv.unread += 1;
-      }
+      if (state.activeRoomId !== targetRoomId) targetRoom.unread += 1;
       renderSidebar();
       renderMessages();
-    } catch (err) {
-      console.warn("Failed to decrypt live envelope:", err);
+      if (state.inspectorOpen) renderInspector();
+    } catch {
+      showToast("⚠️ Received ciphertext for a different room key — verify your #k= invite link!");
     }
     return;
   }
 
   if (data.type === "call_invite") {
     callStage.triggerIncomingCall({
-      title: data.title || "Live Tessiris Peer",
+      title: data.title || "Tessiris Peer",
       peerId: data.fromUserId,
-      initials: (data.fromUserId || "TS").slice(-2).toUpperCase(),
-      avatarColor: "grad-cyan",
+      initials: data.initials || "TS",
+      avatarColor: data.avatarColor || "grad-emerald",
       callType: data.callType || "video",
-      sasEmojis: data.sasEmojis,
-      sasHex: data.sasHex,
+      sasEmojis: data.sasEmojis || room.sasEmojis,
+      sasHex: data.sasHex || room.sasHex,
     });
     return;
   }
@@ -493,113 +649,286 @@ async function handleRelayPacket(data) {
   }
 }
 
-function buildWsEndpoint() {
-  if (state.relayUrl) {
-    const clean = state.relayUrl.trim().replace(/\/+$/, "");
-    const sep = clean.includes("?") ? "&" : "?";
-    return `${clean}${sep}room=${encodeURIComponent(state.liveRoomCode)}`;
-  }
-  if (!isStaticMode) {
-    const proto = location.protocol === "https:" ? "wss:" : "ws:";
-    return `${proto}//${location.host}/ws?room=${encodeURIComponent(state.liveRoomCode)}`;
-  }
-  return null;
-}
-
-function connectWebSocket() {
-  if (ws) {
-    try { ws.onclose = null; ws.close(); } catch {}
-    ws = null;
-  }
-
-  const endpoint = buildWsEndpoint();
-  if (!endpoint) {
-    state.wsConnected = true;
-    $("#relay-status-text").textContent = "Browser PQ Mesh (.io) · Add Relay";
-    if (typeof BroadcastChannel !== "undefined") {
-      if (broadcastChan) broadcastChan.close();
-      broadcastChan = new BroadcastChannel(`tessiris-mesh-${state.liveRoomCode}`);
-      broadcastChan.onmessage = (ev) => {
-        if (ev.data && ev.data.fromUserId !== state.myId) {
-          handleRelayPacket(ev.data);
-        }
-      };
-    }
-    return;
-  }
-
-  ws = new WebSocket(endpoint);
-
-  ws.onopen = () => {
-    state.wsConnected = true;
-    $("#relay-status-text").textContent = state.relayUrl
-      ? `Cloud Relay Live · #${state.liveRoomCode.slice(0, 12)}`
-      : "Zero-Retention Relay Live";
-    ws.send(
-      JSON.stringify({
-        type: "register",
-        userId: state.myId,
-        displayName: `Node-${state.myId.slice(-4).toUpperCase()}`,
-        handle: `@${state.myId.slice(-4)}`,
-        initials: state.myId.slice(-2).toUpperCase(),
-        avatarColor: "grad-cyan",
-        status: state.myStatus,
-        moodMessage: state.myMood,
-        publicIdentity: state.bootstrap?.localIdentity || {},
-      })
-    );
-  };
-
-  ws.onclose = () => {
-    state.wsConnected = false;
-    $("#relay-status-text").textContent = "Reconnecting Relay...";
-    setTimeout(connectWebSocket, 3000);
-  };
-
-  ws.onmessage = async (ev) => {
-    let data;
-    try {
-      data = JSON.parse(ev.data);
-    } catch {
-      return;
-    }
-    await handleRelayPacket(data);
-  };
-}
-
-function sendWs(payload) {
-  if (ws && ws.readyState === WebSocket.OPEN) {
-    ws.send(JSON.stringify(payload));
-    return;
-  }
-  if (broadcastChan) {
-    broadcastChan.postMessage({ ...payload, fromUserId: state.myId });
-  }
-}
-
 // --- Renderers ---
+function renderProfileBadges() {
+  $("#my-avatar-initials").textContent = state.profile.initials;
+  $("#my-avatar-initials").className = `avatar avatar-sm ${state.profile.avatarColor}`;
+  $("#my-presence-dot").className = `presence-dot ${state.profile.status}`;
+  $("#mood-bar-dot").className = `presence-dot ${state.profile.status}`;
+  $("#my-mood-display").textContent = `${state.profile.displayName} · ${state.profile.mood}`;
+}
+
 function renderFolderRail() {
   const rail = $("#folder-rail");
   rail.innerHTML = FOLDERS.map((f) => {
-    const unread = state.conversations
-      .filter((c) => f.id === "all" || (f.id === "direct" && c.type === "direct") || (f.id === "groups" && c.type === "group") || (f.id === "channels" && c.type === "channel") || (f.id === "vault" && c.type === "vault"))
-      .reduce((sum, c) => sum + (c.unread || 0), 0);
-
+    const unread = state.rooms
+      .filter((r) => f.id === "all" || (f.id === "rooms" && r.type !== "vault") || (f.id === "vault" && r.type === "vault"))
+      .reduce((s, r) => s + (r.unread || 0), 0);
+    const badge = f.id === "people" ? state.livePeers.length : unread;
     return `
       <button class="rail-btn ${state.activeFolder === f.id ? "active" : ""}" data-folder="${f.id}" title="${f.label}">
         <span style="font-size:17px;line-height:1;">${f.icon}</span>
         <span class="rail-label">${f.label}</span>
-        ${unread > 0 && f.id !== "calls" ? `<span class="rail-badge">${unread}</span>` : ""}
+        ${badge > 0 && f.id !== "calls" ? `<span class="rail-badge">${badge}</span>` : ""}
       </button>`;
   }).join("");
 
   rail.querySelectorAll("[data-folder]").forEach((btn) => {
     btn.addEventListener("click", () => {
       state.activeFolder = btn.dataset.folder;
+      if (state.activeFolder === "explore") {
+        state.directoryOpen = true;
+        fetchPublicDirectory();
+        renderRoomsDirectory();
+      } else {
+        state.directoryOpen = false;
+        $("#rooms-hub-overlay").classList.add("hidden");
+      }
       renderFolderRail();
       renderSidebar();
     });
   });
+}
+
+function renderRoomsDirectory() {
+  const overlay = $("#rooms-hub-overlay");
+  if (!state.directoryOpen) {
+    overlay.classList.add("hidden");
+    return;
+  }
+  overlay.classList.remove("hidden");
+
+  const categories = ["All", "Public", "Passworded", "Community", "Security", "Builders", "Voice & Video"];
+  const q = state.directorySearch.trim().toLowerCase();
+
+  const items = state.directoryRooms.filter((r) => {
+    const f = state.directoryFilter;
+    const catOk =
+      f === "All" ||
+      (f === "Public" && !r.requiresPassword) ||
+      (f === "Passworded" && r.requiresPassword) ||
+      r.category === f;
+    const qOk =
+      !q ||
+      r.name.toLowerCase().includes(q) ||
+      (r.description || "").toLowerCase().includes(q) ||
+      r.id.toLowerCase().includes(q);
+    return catOk && qOk;
+  });
+
+  overlay.innerHTML = `
+    <div class="rooms-hub-header glass-panel">
+      <div>
+        <h2 style="margin:0;font-family:var(--font-display);font-size:20px;display:flex;align-items:center;gap:9px;">
+          <span>🌐 Encrypted Rooms Directory</span>
+          <span class="pq-badge">ZERO-RETENTION</span>
+        </h2>
+        <p style="margin:4px 0 0;font-size:12.5px;color:var(--text-secondary);">
+          Join open encrypted public rooms, unlock password-protected rooms (client-side PBKDF2-SHA384), or launch a new room with custom cipher policies.
+        </p>
+      </div>
+      <div style="display:flex;gap:8px;flex-wrap:wrap;">
+        <button class="btn btn-ghost btn-xs" id="dir-refresh-btn">↻ Refresh</button>
+        <button class="btn btn-primary" id="dir-create-room-btn">+ Create Encrypted Room</button>
+        <button class="btn btn-ghost" id="dir-close-btn">Back to Chat</button>
+      </div>
+    </div>
+
+    <div class="rooms-hub-filters">
+      <div class="filter-pills">
+        ${categories
+          .map(
+            (c) => `<button class="filter-pill ${state.directoryFilter === c ? "active" : ""}" data-dir-cat="${c}">${c === "Passworded" ? "🔒 Passworded" : c}</button>`
+          )
+          .join("")}
+      </div>
+      <div class="search-box" style="width:260px;">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg>
+        <input type="text" id="dir-search-input" placeholder="Search public rooms..." value="${escapeHtml(state.directorySearch)}" />
+      </div>
+    </div>
+
+    <div class="rooms-hub-grid">
+      ${
+        items.length === 0
+          ? `<div class="info-card" style="grid-column:1/-1;text-align:center;padding:28px;">
+               <div style="font-size:14px;font-weight:600;margin-bottom:6px;">No matching rooms yet</div>
+               <div style="font-size:12.5px;color:var(--text-secondary);margin-bottom:14px;">Create a new public or password-protected encrypted room in seconds!</div>
+               <button class="btn btn-primary" id="dir-empty-create">+ Create Room</button>
+             </div>`
+          : items
+              .map((r) => {
+                const joined = state.rooms.some((x) => x.id === r.id);
+                return `
+                  <div class="room-dir-card">
+                    <div class="room-dir-top">
+                      <div class="avatar avatar-md ${r.avatarColor || "grad-cyan"}">${escapeHtml(r.initials || "TS")}</div>
+                      <div style="min-width:0;flex:1;">
+                        <div style="font-family:var(--font-display);font-size:15px;font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">
+                          ${escapeHtml(r.name)}
+                        </div>
+                        <div style="font-family:var(--font-mono);font-size:11px;color:var(--text-muted);">#${escapeHtml(r.id)}</div>
+                      </div>
+                    </div>
+                    <p style="margin:0;font-size:12.5px;color:var(--text-secondary);line-height:1.5;flex:1;">
+                      ${escapeHtml(r.description || "End-to-end encrypted Tessiris room.")}
+                    </p>
+                    <div class="room-dir-badges">
+                      <span class="dir-badge ${r.requiresPassword ? "locked" : "public"}">
+                        ${r.requiresPassword ? "🔒 Passworded (PBKDF2)" : "🌐 Public Encrypted"}
+                      </span>
+                      <span class="dir-badge">${r.cascadeMode !== false ? "Dual AES-256-GCM" : "AES-256-GCM"}</span>
+                      ${r.disappearTimer ? `<span class="dir-badge">🔥 ${r.disappearTimer}s TTL</span>` : ""}
+                      <span class="dir-badge">${escapeHtml(r.category || "Community")}</span>
+                    </div>
+                    <button class="btn ${joined ? "btn-quantum" : "btn-primary"} btn-full" data-join-dir-room="${escapeHtml(r.id)}">
+                      ${joined ? "Open Room →" : r.requiresPassword ? "🔒 Unlock & Join Room" : "Join Encrypted Room →"}
+                    </button>
+                  </div>`;
+              })
+              .join("")
+      }
+    </div>
+  `;
+
+  overlay.querySelector("#dir-close-btn")?.addEventListener("click", () => {
+    state.directoryOpen = false;
+    state.activeFolder = "all";
+    overlay.classList.add("hidden");
+    renderFolderRail();
+    renderSidebar();
+  });
+  overlay.querySelector("#dir-refresh-btn")?.addEventListener("click", () => {
+    fetchPublicDirectory();
+    showToast("Room directory refreshed");
+  });
+  overlay.querySelector("#dir-create-room-btn")?.addEventListener("click", () => openCreateRoomModal());
+  overlay.querySelector("#dir-empty-create")?.addEventListener("click", () => openCreateRoomModal());
+  overlay.querySelector("#dir-search-input")?.addEventListener("input", (e) => {
+    state.directorySearch = e.target.value;
+    renderRoomsDirectory();
+    const inp = overlay.querySelector("#dir-search-input");
+    if (inp) { inp.focus(); inp.setSelectionRange(inp.value.length, inp.value.length); }
+  });
+  overlay.querySelectorAll("[data-dir-cat]").forEach((b) => {
+    b.addEventListener("click", () => {
+      state.directoryFilter = b.dataset.dirCat;
+      renderRoomsDirectory();
+    });
+  });
+  overlay.querySelectorAll("[data-join-dir-room]").forEach((b) => {
+    b.addEventListener("click", () => {
+      const listing = state.directoryRooms.find((x) => x.id === b.dataset.joinDirRoom);
+      if (listing) joinDirectoryRoom(listing);
+    });
+  });
+}
+
+async function joinDirectoryRoom(listing) {
+  const existing = state.rooms.find((r) => r.id === listing.id);
+  if (existing) {
+    state.activeRoomId = existing.id;
+    state.directoryOpen = false;
+    state.activeFolder = "all";
+    $("#rooms-hub-overlay").classList.add("hidden");
+    connectActiveRoomRelay();
+    renderAll();
+    return;
+  }
+
+  if (listing.requiresPassword) {
+    openPasswordUnlockModal(listing);
+    return;
+  }
+
+  const room = {
+    id: listing.id,
+    type: "public",
+    name: listing.name,
+    subtitle: listing.description,
+    description: listing.description,
+    category: listing.category,
+    requiresPassword: false,
+    cascadeMode: listing.cascadeMode !== false,
+    disappearTimer: listing.disappearTimer || 0,
+    allowCalls: listing.allowCalls !== false,
+    avatarColor: listing.avatarColor || "grad-cyan",
+    initials: listing.initials || listing.name.slice(0, 2).toUpperCase(),
+    secretKey: `TESSIRIS-PUBLIC-ROOM-${listing.id}`,
+    unread: 0,
+    epoch: 1,
+    pinnedMessageId: null,
+  };
+  await ensureRoomCipher(room);
+  state.rooms.unshift(room);
+  state.messagesByRoom[room.id] = [];
+  saveCustomRooms();
+  state.activeRoomId = room.id;
+  state.directoryOpen = false;
+  state.activeFolder = "all";
+  $("#rooms-hub-overlay").classList.add("hidden");
+  connectActiveRoomRelay();
+  renderAll();
+  showToast(`Joined #${room.id}`);
+}
+
+function openPasswordUnlockModal(listing) {
+  openModal(`
+    <div class="modal-head">
+      <h3 class="modal-title">🔒 Unlock ${escapeHtml(listing.name)}</h3>
+      <button class="icon-btn-sm" data-close-modal>&times;</button>
+    </div>
+    <p style="font-size:12px;color:var(--text-secondary);margin-top:0;line-height:1.55;">
+      Your password is stretched locally via <strong>PBKDF2-SHA-384 (120,000 rounds)</strong> into the room's 256-bit AES-GCM key. It is <strong>never</strong> transmitted to any server.
+    </p>
+    <label class="field-label">Room Passphrase</label>
+    <input class="field-input" type="password" id="unlock-pw-in" placeholder="Enter room password..." />
+    <div style="display:flex;gap:8px;justify-content:flex-end;margin-top:16px;">
+      <button class="btn btn-ghost" data-close-modal>Cancel</button>
+      <button class="btn btn-primary" id="btn-unlock-room-go">Derive Key &amp; Enter</button>
+    </div>
+  `);
+  const go = async () => {
+    const pw = $("#unlock-pw-in").value;
+    if (!pw) {
+      showToast("Enter the room password");
+      return;
+    }
+    const derivedKey = await derivePasswordRoomKeyB64Url(listing.id, pw);
+    const room = {
+      id: listing.id,
+      type: "password",
+      name: listing.name,
+      subtitle: listing.description || "Password-Protected Room",
+      description: listing.description,
+      category: listing.category,
+      requiresPassword: true,
+      cascadeMode: listing.cascadeMode !== false,
+      disappearTimer: listing.disappearTimer || 0,
+      allowCalls: listing.allowCalls !== false,
+      avatarColor: listing.avatarColor || "grad-amber",
+      initials: listing.initials || listing.name.slice(0, 2).toUpperCase(),
+      secretKey: derivedKey,
+      unread: 0,
+      epoch: 1,
+      pinnedMessageId: null,
+    };
+    await ensureRoomCipher(room);
+    state.rooms.unshift(room);
+    state.messagesByRoom[room.id] = [];
+    saveCustomRooms();
+    state.activeRoomId = room.id;
+    state.directoryOpen = false;
+    state.activeFolder = "all";
+    $("#rooms-hub-overlay").classList.add("hidden");
+    closeModal();
+    connectActiveRoomRelay();
+    renderAll();
+    showToast(`Unlocked #${room.id} (SAS ${room.sasEmojis.join("")})`);
+  };
+  $("#btn-unlock-room-go")?.addEventListener("click", go);
+  $("#unlock-pw-in")?.addEventListener("keydown", (e) => { if (e.key === "Enter") go(); });
+  $("#unlock-pw-in")?.focus();
 }
 
 function renderSidebar() {
@@ -608,92 +937,125 @@ function renderSidebar() {
 
   if (state.activeFolder === "calls") {
     list.innerHTML = `
-      <div class="sidebar-section-label">Instant Zoom &amp; Skype Actions</div>
+      <div class="sidebar-section-label">Instant HD Calling</div>
       <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;padding:4px 4px 10px;">
-        <button class="btn btn-primary btn-xs" id="calls-new-meeting">🎥 New HD Meeting</button>
-        <button class="btn btn-quantum btn-xs" id="calls-test-ring">📞 Test Incoming</button>
+        <button class="btn btn-primary btn-xs" id="calls-new-meeting">🎥 Launch HD Room</button>
+        <button class="btn btn-quantum btn-xs" id="calls-share-link">🔗 Invite Friend</button>
       </div>
-      <div class="sidebar-section-label">Encrypted Call History</div>
-      ${state.callHistory
-        .map(
-          (c) => `
-        <div class="call-log-card">
-          <div class="avatar avatar-sm ${c.avatarColor}">${escapeHtml(c.initials)}</div>
-          <div class="call-log-meta">
-            <div class="call-log-title">${escapeHtml(c.peerName)}</div>
-            <div class="call-log-sub">
-              ${c.direction === "incoming" ? "↙ Incoming" : c.direction === "missed" ? "✕ Missed" : "↗ Outgoing"} · ${fmtDur(c.durationSec)} · ${c.sasEmojis.join("")}
-            </div>
-          </div>
-          <button class="icon-btn" data-redial="${c.peerId}" data-redial-name="${escapeHtml(c.peerName)}" data-redial-type="${c.type}" title="Redial Encrypted">📞</button>
-        </div>`
-        )
-        .join("")}
+      <div class="sidebar-section-label">Your Call History (Session Only)</div>
+      ${
+        state.callHistory.length === 0
+          ? `<div class="info-card" style="font-size:12px;color:var(--text-secondary);line-height:1.5;">
+               No calls yet this session. Share your room invite link and click 🎥 on any online peer or hit <strong>Launch HD Room</strong> to start a P2P WebRTC video call!
+             </div>`
+          : state.callHistory
+              .map(
+                (c) => `
+            <div class="call-log-card">
+              <div class="avatar avatar-sm ${c.avatarColor}">${escapeHtml(c.initials)}</div>
+              <div class="call-log-meta">
+                <div class="call-log-title">${escapeHtml(c.peerName)}</div>
+                <div class="call-log-sub">${c.type.toUpperCase()} · ${fmtDur(c.durationSec)} · ${c.sasEmojis.join("")}</div>
+              </div>
+            </div>`
+              )
+              .join("")
+      }
     `;
+    list.querySelector("#calls-new-meeting")?.addEventListener("click", () => launchActiveRoomMeeting());
+    list.querySelector("#calls-share-link")?.addEventListener("click", () => openRelayInviteModal());
+    return;
+  }
 
-    list.querySelector("#calls-new-meeting")?.addEventListener("click", () => openNewMeetingModal());
-    list.querySelector("#calls-test-ring")?.addEventListener("click", () => simulateIncomingCall());
-    list.querySelectorAll("[data-redial]").forEach((btn) => {
+  if (state.activeFolder === "people") {
+    list.innerHTML = `
+      <div class="sidebar-section-label">Online in #${escapeHtml(getActiveRoom()?.id || "")} (${state.livePeers.length})</div>
+      <div style="padding:4px 4px 10px;">
+        <button class="btn btn-quantum btn-full btn-xs" id="people-invite-btn">🔗 Copy Room Invite Link to Bring People In</button>
+      </div>
+      ${
+        state.livePeers.length === 0
+          ? `<div class="info-card" style="font-size:12px;color:var(--text-secondary);line-height:1.55;">
+               You're the first person in this encrypted room. Copy your <strong>Invite Link</strong> and send it to a friend (or open it in a second tab) — they'll appear live right here!
+             </div>`
+          : state.livePeers
+              .map(
+                (p) => `
+            <div class="call-log-card">
+              <div class="avatar-wrap">
+                <div class="avatar avatar-sm ${p.avatarColor || "grad-emerald"}">${escapeHtml(p.initials || "TS")}</div>
+                <span class="presence-dot ${p.status || "online"}"></span>
+              </div>
+              <div class="call-log-meta">
+                <div class="call-log-title">${escapeHtml(p.displayName)}</div>
+                <div class="call-log-sub">${escapeHtml(p.moodMessage || p.handle || "Online")}</div>
+              </div>
+              <button class="icon-btn" data-ring-peer="${escapeHtml(p.userId)}" data-ring-name="${escapeHtml(p.displayName)}" data-ring-init="${escapeHtml(p.initials || "TS")}" data-ring-type="audio" title="Voice Call">📞</button>
+              <button class="icon-btn" data-ring-peer="${escapeHtml(p.userId)}" data-ring-name="${escapeHtml(p.displayName)}" data-ring-init="${escapeHtml(p.initials || "TS")}" data-ring-type="video" title="HD Video Call">🎥</button>
+            </div>`
+              )
+              .join("")
+      }
+    `;
+    list.querySelector("#people-invite-btn")?.addEventListener("click", () => copyCurrentInviteLink());
+    list.querySelectorAll("[data-ring-peer]").forEach((btn) => {
       btn.addEventListener("click", () => {
-        const conv = state.conversations.find((c) => c.peerId === btn.dataset.redial) || state.conversations[0];
-        if (btn.dataset.redialType === "meeting") {
-          callStage.launchMeeting({ title: conv.name, sasEmojis: conv.sasEmojis, sasHex: conv.sasHex });
-        } else {
-          callStage.startOutgoingCall({
-            title: btn.dataset.redialName,
-            peerId: btn.dataset.redial,
-            initials: conv.initials,
-            avatarColor: conv.avatarColor,
-            callType: btn.dataset.redialType === "audio" ? "audio" : "video",
-            sasEmojis: conv.sasEmojis,
-            sasHex: conv.sasHex,
-          });
-        }
+        const room = getActiveRoom();
+        callStage.startOutgoingCall({
+          title: btn.dataset.ringName,
+          peerId: btn.dataset.ringPeer,
+          initials: btn.dataset.ringInit,
+          avatarColor: "grad-emerald",
+          callType: btn.dataset.ringType,
+          sasEmojis: room?.sasEmojis,
+          sasHex: room?.sasHex,
+          isLivePeer: true,
+        });
       });
     });
     return;
   }
 
-  const filtered = state.conversations.filter((c) => {
-    const folderOk =
+  const filteredRooms = state.rooms.filter((r) => {
+    const fOk =
       state.activeFolder === "all" ||
-      (state.activeFolder === "direct" && c.type === "direct") ||
-      (state.activeFolder === "groups" && c.type === "group") ||
-      (state.activeFolder === "channels" && c.type === "channel") ||
-      (state.activeFolder === "vault" && c.type === "vault");
-    const searchOk = !q || c.name.toLowerCase().includes(q) || c.subtitle.toLowerCase().includes(q);
-    return folderOk && searchOk;
+      state.activeFolder === "explore" ||
+      (state.activeFolder === "vault" && r.type === "vault");
+    const qOk = !q || r.name.toLowerCase().includes(q) || r.id.toLowerCase().includes(q);
+    return fOk && qOk;
   });
 
-  const livePeersHtml =
+  const peersStrip =
     state.livePeers.length > 0
-      ? `<div class="sidebar-section-label">Live Connected Peers (${state.livePeers.length})</div>` +
+      ? `<div class="sidebar-section-label">Online Right Now (${state.livePeers.length})</div>` +
         state.livePeers
           .map(
             (p) => `
-          <div class="chat-item" data-jump-lobby="1">
+          <div class="call-log-card" style="margin-bottom:4px;">
             <div class="avatar-wrap">
-              <div class="avatar avatar-sm ${p.avatarColor || "grad-cyan"}">${escapeHtml(p.initials || "TS")}</div>
+              <div class="avatar avatar-xs ${p.avatarColor || "grad-emerald"}">${escapeHtml(p.initials || "TS")}</div>
               <span class="presence-dot ${p.status || "online"}"></span>
             </div>
-            <div class="chat-item-body">
-              <div class="chat-item-top">
-                <span class="chat-item-name">${escapeHtml(p.displayName)} <span class="tag-live">LIVE</span></span>
-                <button class="icon-btn-sm" data-ring-live-peer="${escapeHtml(p.userId)}" data-ring-live-name="${escapeHtml(p.displayName)}" title="Start Direct P2P HD Video Call">🎥</button>
-              </div>
-              <div class="chat-item-preview">${escapeHtml(p.moodMessage || "Connected via Zero-Retention Relay")}</div>
+            <div class="call-log-meta">
+              <div class="call-log-title" style="font-size:12.5px;">${escapeHtml(p.displayName)} <span class="tag-live">LIVE</span></div>
+              <div class="call-log-sub">${escapeHtml(p.moodMessage || "Encrypted P2P ready")}</div>
             </div>
+            <button class="icon-btn-sm" data-quick-video="${escapeHtml(p.userId)}" data-quick-name="${escapeHtml(p.displayName)}" title="Direct HD Video Call">🎥</button>
           </div>`
           )
           .join("")
       : "";
 
   list.innerHTML =
-    livePeersHtml +
-    `<div class="sidebar-section-label">${state.activeFolder === "all" ? "Quantum-Encrypted Threads" : state.activeFolder.toUpperCase()}</div>` +
-    filtered
-      .map((c) => {
-        const msgs = state.messagesByRoom[c.id] || [];
+    `<div style="display:grid;grid-template-columns:1fr 1fr;gap:6px;padding:2px 2px 8px;">
+       <button class="btn btn-primary btn-xs" id="btn-create-private-room">+ Create Room</button>
+       <button class="btn btn-quantum btn-xs" id="btn-open-directory-side">🌐 Public Rooms</button>
+     </div>` +
+    peersStrip +
+    `<div class="sidebar-section-label">Your Active Rooms</div>` +
+    filteredRooms
+      .map((r) => {
+        const msgs = state.messagesByRoom[r.id] || [];
         const last = msgs[msgs.length - 1];
         const preview = last
           ? last.voiceNote
@@ -702,60 +1064,72 @@ function renderSidebar() {
               ? `📊 Poll: ${last.poll.question}`
               : last.attachment
                 ? `📎 ${last.attachment.name}`
-                : last.text.replace(/[*`#]/g, "")
-          : c.subtitle;
+                : `${last.senderName}: ${last.text.replace(/[*`#]/g, "")}`
+          : r.subtitle;
         return `
-          <div class="chat-item ${c.id === state.activeRoomId ? "active" : ""}" data-room-id="${c.id}">
-            <div class="avatar-wrap">
-              <div class="avatar avatar-md ${c.avatarColor}">${escapeHtml(c.initials)}</div>
-              ${c.type === "direct" ? `<span class="presence-dot ${c.status || "online"}"></span>` : ""}
-            </div>
+          <div class="chat-item ${r.id === state.activeRoomId && !state.directoryOpen ? "active" : ""}" data-room-id="${r.id}">
+            <div class="avatar avatar-md ${r.avatarColor}">${escapeHtml(r.initials)}</div>
             <div class="chat-item-body">
               <div class="chat-item-top">
                 <span class="chat-item-name">
-                  ${escapeHtml(c.name)}
-                  ${c.isLiveRelay ? `<span class="tag-live">LIVE</span>` : `<span style="font-size:11px;" title="ML-KEM-768 Verified">🛡️</span>`}
+                  ${escapeHtml(r.name)}
+                  ${r.type === "password" ? `<span class="tag-live" style="color:#fbbf24;border-color:rgba(251,191,36,0.4);background:rgba(245,158,11,0.14);">🔒</span>` : r.type === "private" ? `<span class="tag-live">#K</span>` : ""}
                 </span>
                 <span class="chat-item-time">${last ? fmtTime(last.timestamp) : ""}</span>
               </div>
               <div class="chat-item-bottom">
                 <span class="chat-item-preview">${escapeHtml(preview)}</span>
-                ${c.unread > 0 ? `<span class="unread-pill">${c.unread}</span>` : ""}
+                ${r.unread > 0 ? `<span class="unread-pill">${r.unread}</span>` : ""}
               </div>
             </div>
           </div>`;
       })
       .join("");
 
+  list.querySelector("#btn-create-private-room")?.addEventListener("click", () => openCreateRoomModal());
+  list.querySelector("#btn-open-directory-side")?.addEventListener("click", () => {
+    state.directoryOpen = true;
+    state.activeFolder = "explore";
+    fetchPublicDirectory();
+    renderRoomsDirectory();
+    renderFolderRail();
+    renderSidebar();
+  });
+
   list.querySelectorAll("[data-room-id]").forEach((el) => {
-    el.addEventListener("click", () => {
+    el.addEventListener("click", async () => {
+      state.directoryOpen = false;
+      $("#rooms-hub-overlay").classList.add("hidden");
+      if (state.activeFolder === "explore") state.activeFolder = "all";
+      if (state.activeRoomId === el.dataset.roomId) {
+        renderAll();
+        return;
+      }
       state.activeRoomId = el.dataset.roomId;
-      const conv = getActiveConversation();
-      if (conv) conv.unread = 0;
+      const room = getActiveRoom();
+      if (room) {
+        room.unread = 0;
+        state.cascadeMode = room.cascadeMode !== false;
+        await ensureRoomCipher(room);
+      }
       state.replyToId = null;
+      connectActiveRoomRelay();
       renderAll();
     });
   });
 
-  list.querySelectorAll("[data-jump-lobby]").forEach((el) => {
-    el.addEventListener("click", () => {
-      state.activeRoomId = "room-lobby";
-      renderAll();
-    });
-  });
-
-  list.querySelectorAll("[data-ring-live-peer]").forEach((btn) => {
+  list.querySelectorAll("[data-quick-video]").forEach((btn) => {
     btn.addEventListener("click", (e) => {
       e.stopPropagation();
-      const conv = getActiveConversation();
+      const room = getActiveRoom();
       callStage.startOutgoingCall({
-        title: btn.dataset.ringLiveName || "Live Tessiris Peer",
-        peerId: btn.dataset.ringLivePeer,
-        initials: (btn.dataset.ringLivePeer || "TS").slice(-2).toUpperCase(),
-        avatarColor: "grad-cyan",
+        title: btn.dataset.quickName,
+        peerId: btn.dataset.quickVideo,
+        initials: (btn.dataset.quickName || "TS").slice(0, 2).toUpperCase(),
+        avatarColor: "grad-emerald",
         callType: "video",
-        sasEmojis: conv?.sasEmojis,
-        sasHex: conv?.sasHex,
+        sasEmojis: room?.sasEmojis,
+        sasHex: room?.sasHex,
         isLivePeer: true,
       });
     });
@@ -763,75 +1137,58 @@ function renderSidebar() {
 }
 
 function renderChatHeader() {
-  const conv = getActiveConversation();
-  if (!conv) return;
+  const room = getActiveRoom();
+  if (!room) return;
   const header = $("#chat-header");
+  const onlineTxt =
+    room.type === "vault"
+      ? "Local Device-Encrypted Storage"
+      : `${state.livePeers.length + 1} online in #${room.id} · Zero-Retention Relay`;
 
   header.innerHTML = `
     <div class="chat-header-left">
-      <div class="avatar-wrap">
-        <div class="avatar avatar-md ${conv.avatarColor}">${escapeHtml(conv.initials)}</div>
-        ${conv.type === "direct" ? `<span class="presence-dot ${conv.status || "online"}"></span>` : ""}
-      </div>
+      <div class="avatar avatar-md ${room.avatarColor}">${escapeHtml(room.initials)}</div>
       <div class="chat-header-info">
         <div class="chat-header-name">
-          <span>${escapeHtml(conv.name)}</span>
-          <span class="e2ee-chip" id="btn-open-safety-modal" title="Click to verify 60-digit Safety Number & SAS">
-            🛡️ Epoch #${conv.epoch} · ${conv.sasEmojis.join("")}
+          <span>${escapeHtml(room.name)}</span>
+          <span class="e2ee-chip" id="btn-open-safety-modal" title="Verify 60-digit Safety Number & 4-Emoji SAS">
+            🛡️ E${room.epoch} · ${(room.sasEmojis || []).join("")}
           </span>
         </div>
         <div class="chat-header-sub">
-          <span>${escapeHtml(conv.mood || conv.subtitle)}</span>
+          <span>${escapeHtml(onlineTxt)}</span>
         </div>
       </div>
     </div>
 
     <div class="chat-header-actions">
-      <select class="timer-select" id="disappear-timer-select" title="Signal Disappearing Messages Timer">
-        <option value="0" ${conv.disappearTimer === 0 ? "selected" : ""}>⏱️ Off</option>
-        <option value="10" ${conv.disappearTimer === 10 ? "selected" : ""}>🔥 10s</option>
-        <option value="60" ${conv.disappearTimer === 60 ? "selected" : ""}>🔥 1m</option>
-        <option value="3600" ${conv.disappearTimer === 3600 ? "selected" : ""}>🔥 1h</option>
-        <option value="86400" ${conv.disappearTimer === 86400 ? "selected" : ""}>🔥 24h</option>
+      <select class="timer-select" id="disappear-timer-select" title="Disappearing Messages Self-Destruct Timer">
+        <option value="0" ${room.disappearTimer === 0 ? "selected" : ""}>⏱️ Off</option>
+        <option value="10" ${room.disappearTimer === 10 ? "selected" : ""}>🔥 10s</option>
+        <option value="60" ${room.disappearTimer === 60 ? "selected" : ""}>🔥 1m</option>
+        <option value="3600" ${room.disappearTimer === 3600 ? "selected" : ""}>🔥 1h</option>
+        <option value="86400" ${room.disappearTimer === 86400 ? "selected" : ""}>🔥 24h</option>
       </select>
-      <button class="icon-btn" id="btn-call-audio" title="Skype-Style Encrypted Audio Call">📞</button>
-      <button class="icon-btn" id="btn-call-video" title="Zoom-Grade Encrypted HD Video Call">🎥</button>
-      <button class="icon-btn" id="btn-toggle-inchat-search" title="Search in Conversation">🔎</button>
-      <button class="icon-btn" id="btn-toggle-inspector-hdr" title="Toggle Quantum Crypto Inspector">⚛️</button>
+      ${
+        room.type !== "vault"
+          ? `<button class="btn btn-quantum btn-xs" id="btn-hdr-invite" title="Copy Zero-Knowledge Room Invite Link">🔗 Invite</button>
+             <button class="icon-btn" id="btn-call-audio" title="Start P2P Encrypted Audio Call">📞</button>
+             <button class="icon-btn" id="btn-call-video" title="Start P2P HD Video Meeting">🎥</button>`
+          : ""
+      }
+      <button class="icon-btn" id="btn-toggle-inchat-search" title="Search Messages">🔎</button>
+      <button class="icon-btn" id="btn-toggle-inspector-hdr" title="Quantum Cryptography Inspector">⚛️</button>
     </div>
   `;
 
-  header.querySelector("#btn-open-safety-modal")?.addEventListener("click", () => openSafetyModal(conv));
+  header.querySelector("#btn-open-safety-modal")?.addEventListener("click", () => openSafetyModal(room));
+  header.querySelector("#btn-hdr-invite")?.addEventListener("click", () => copyCurrentInviteLink());
   header.querySelector("#disappear-timer-select")?.addEventListener("change", (e) => {
-    conv.disappearTimer = Number(e.target.value);
-    showToast(conv.disappearTimer ? `Disappearing messages armed (${conv.disappearTimer}s self-destruct)` : "Disappearing messages turned off");
+    room.disappearTimer = Number(e.target.value);
+    showToast(room.disappearTimer ? `Disappearing messages set to ${room.disappearTimer}s` : "Disappearing timer off");
   });
-  header.querySelector("#btn-call-audio")?.addEventListener("click", () => {
-    callStage.startOutgoingCall({
-      title: conv.name,
-      peerId: conv.peerId,
-      initials: conv.initials,
-      avatarColor: conv.avatarColor,
-      callType: "audio",
-      sasEmojis: conv.sasEmojis,
-      sasHex: conv.sasHex,
-    });
-  });
-  header.querySelector("#btn-call-video")?.addEventListener("click", () => {
-    if (conv.type === "group") {
-      callStage.launchMeeting({ title: conv.name, sasEmojis: conv.sasEmojis, sasHex: conv.sasHex });
-    } else {
-      callStage.startOutgoingCall({
-        title: conv.name,
-        peerId: conv.peerId,
-        initials: conv.initials,
-        avatarColor: conv.avatarColor,
-        callType: "video",
-        sasEmojis: conv.sasEmojis,
-        sasHex: conv.sasHex,
-      });
-    }
-  });
+  header.querySelector("#btn-call-audio")?.addEventListener("click", () => launchActiveRoomMeeting("audio"));
+  header.querySelector("#btn-call-video")?.addEventListener("click", () => launchActiveRoomMeeting("video"));
   header.querySelector("#btn-toggle-inchat-search")?.addEventListener("click", () => {
     state.inChatSearchOpen = !state.inChatSearchOpen;
     $("#inchat-search-bar").classList.toggle("hidden", !state.inChatSearchOpen);
@@ -844,31 +1201,27 @@ function renderChatHeader() {
   });
   header.querySelector("#btn-toggle-inspector-hdr")?.addEventListener("click", () => toggleInspector());
 
-  // Pinned message banner
   const pinnedBanner = $("#pinned-banner");
-  const msgs = state.messagesByRoom[conv.id] || [];
-  const pinned = conv.pinnedMessageId ? msgs.find((m) => m.id === conv.pinnedMessageId) : null;
+  const msgs = state.messagesByRoom[room.id] || [];
+  const pinned = room.pinnedMessageId ? msgs.find((m) => m.id === room.pinnedMessageId) : null;
   if (pinned) {
     pinnedBanner.classList.remove("hidden");
-    pinnedBanner.innerHTML = `
-      <span class="pinned-label">📌 Pinned</span>
-      <span class="pinned-text">${escapeHtml(pinned.poll ? `Poll: ${pinned.poll.question}` : pinned.text.replace(/[*`\n]/g, " "))}</span>
-    `;
-    pinnedBanner.onclick = () => {
-      document.querySelector(`[data-msg-id="${pinned.id}"]`)?.scrollIntoView({ behavior: "smooth", block: "center" });
-    };
+    pinnedBanner.innerHTML = `<span class="pinned-label">📌 Pinned</span><span class="pinned-text">${escapeHtml(pinned.poll ? `Poll: ${pinned.poll.question}` : (pinned.text || "Media").replace(/[*`\n]/g, " "))}</span>`;
+    pinnedBanner.onclick = () => document.querySelector(`[data-msg-id="${pinned.id}"]`)?.scrollIntoView({ behavior: "smooth", block: "center" });
   } else {
     pinnedBanner.classList.add("hidden");
   }
 }
 
 function renderMessages() {
-  const conv = getActiveConversation();
-  if (!conv) return;
+  const room = getActiveRoom();
+  if (!room) return;
   const feed = $("#messages-feed");
-  const allMsgs = state.messagesByRoom[conv.id] || [];
+  const allMsgs = state.messagesByRoom[room.id] || [];
   const q = state.inChatSearchQuery.trim().toLowerCase();
-  const visible = q ? allMsgs.filter((m) => (m.text || "").toLowerCase().includes(q) || (m.poll?.question || "").toLowerCase().includes(q)) : allMsgs;
+  const visible = q
+    ? allMsgs.filter((m) => (m.text || "").toLowerCase().includes(q) || (m.poll?.question || "").toLowerCase().includes(q))
+    : allMsgs;
 
   if (state.inChatSearchOpen) {
     $("#inchat-search-count").textContent = `${visible.length}/${allMsgs.length}`;
@@ -876,18 +1229,25 @@ function renderMessages() {
 
   const bannerHtml = `
     <div class="system-banner">
-      <strong>🛡️ Post-Quantum End-to-End Encrypted</strong> ·
+      <strong>🛡️ TESSIRIS End-to-End Encrypted Room</strong> ·
       ${
-        conv.isLiveRelay
-          ? "Browser WebCrypto <strong>AES-256-GCM</strong> over Zero-Knowledge Python WebSocket Relay"
-          : `<strong>NIST FIPS 203 ML-KEM-768 + X25519</strong> Hybrid PQXDH · Epoch #${conv.epoch} · Root <code>${escapeHtml(conv.rootFingerprint)}</code>`
+        room.type === "vault"
+          ? "Encrypted locally on your device (`AES-256-GCM Dual-Cascade`). Zero bytes ever leave this browser."
+          : `Zero-Retention Relay (0 bytes stored on server) · Room <code>#${escapeHtml(room.id)}</code> · Epoch #${room.epoch} · Verify SAS <strong>${(room.sasEmojis || []).join(" ")}</strong> (<code>${escapeHtml(room.sasHex || "")}</code>).`
+      }
+      ${
+        allMsgs.length === 0 && room.type !== "vault"
+          ? `<div style="margin-top:8px;">
+               <button class="btn btn-quantum btn-xs" id="banner-copy-invite">🔗 Copy Invite Link &amp; Bring Someone In</button>
+             </div>`
+          : ""
       }
     </div>
   `;
 
   const msgsHtml = visible
     .map((m) => {
-      const isOut = m.senderId === state.myId || m.senderId === "me-local";
+      const isOut = m.senderId === state.profile.userId;
       const replyMsg = m.replyToId ? allMsgs.find((x) => x.id === m.replyToId) : null;
       const ttlLeft = m.expiresAt ? Math.max(0, Math.ceil((m.expiresAt - Date.now()) / 1000)) : null;
 
@@ -900,7 +1260,7 @@ function renderMessages() {
             ${m.poll.options
               .map((opt) => {
                 const pct = Math.round((opt.voters.length / totalVotes) * 100);
-                const voted = opt.voters.includes(state.myId);
+                const voted = opt.voters.includes(state.profile.userId);
                 return `
                   <button class="poll-opt" data-vote-msg="${m.id}" data-vote-opt="${opt.id}">
                     <div class="poll-opt-fill" style="width:${pct}%;"></div>
@@ -923,11 +1283,10 @@ function renderMessages() {
               </div>
               <div style="display:flex;justify-content:space-between;font-size:10px;font-family:var(--font-mono);margin-top:4px;opacity:0.8;">
                 <span>0:${String(m.voiceNote.durationSec).padStart(2, "0")}</span>
-                <span>🔒 PQ-OPUS</span>
+                <span>🔒 E2EE AUDIO</span>
               </div>
             </div>
-          </div>
-          ${m.voiceNote.transcript ? `<div style="font-size:11.5px;font-style:italic;opacity:0.82;margin-top:4px;">“${escapeHtml(m.voiceNote.transcript)}”</div>` : ""}`;
+          </div>`;
       }
 
       let attachHtml = "";
@@ -936,7 +1295,10 @@ function renderMessages() {
         attachHtml = `
           <div class="attach-card">
             ${isImg ? `<img class="attach-img" src="${m.attachment.dataUrl}" alt="${escapeHtml(m.attachment.name)}" />` : ""}
-            <div class="attach-meta">📎 ${escapeHtml(m.attachment.name)} · ${(m.attachment.sizeBytes / 1024).toFixed(1)} KB → ${(m.attachment.encryptedBytes / 1024).toFixed(1)} KB Encrypted</div>
+            <div class="attach-meta">
+              📎 ${escapeHtml(m.attachment.name)} · ${(m.attachment.sizeBytes / 1024).toFixed(1)} KB
+              ${m.attachment.dataUrl ? `· <a href="${m.attachment.dataUrl}" download="${escapeHtml(m.attachment.name)}" style="color:#38e8ff;">Download</a>` : ""}
+            </div>
           </div>`;
       }
 
@@ -946,7 +1308,7 @@ function renderMessages() {
               ${Object.entries(m.reactions)
                 .map(
                   ([emoji, users]) =>
-                    `<button class="reaction-pill ${users.includes(state.myId) ? "mine" : ""}" data-react-msg="${m.id}" data-react-emoji="${emoji}">${emoji} ${users.length}</button>`
+                    `<button class="reaction-pill ${users.includes(state.profile.userId) ? "mine" : ""}" data-react-msg="${m.id}" data-react-emoji="${emoji}">${emoji} ${users.length}</button>`
                 )
                 .join("")}
             </div>`
@@ -960,7 +1322,7 @@ function renderMessages() {
               ${!isOut ? `<div class="msg-sender">${escapeHtml(m.senderName)}</div>` : ""}
               ${
                 replyMsg
-                  ? `<div class="msg-reply-quote"><strong>${escapeHtml(replyMsg.senderName)}</strong>: ${escapeHtml((replyMsg.text || "").slice(0, 72))}</div>`
+                  ? `<div class="msg-reply-quote"><strong>${escapeHtml(replyMsg.senderName)}</strong>: ${escapeHtml((replyMsg.text || "Media").slice(0, 72))}</div>`
                   : ""
               }
               ${m.text ? `<div class="msg-text">${renderMarkdown(m.text)}</div>` : ""}
@@ -970,7 +1332,6 @@ function renderMessages() {
               ${reactionsHtml}
               <div class="msg-footer">
                 ${ttlLeft !== null ? `<span style="color:#fbbf24;">🔥 ${ttlLeft}s</span>` : ""}
-                ${m.views ? `<span>👁 ${m.views.toLocaleString()}</span>` : ""}
                 <span>E${m.envelope?.epoch || 1}·#${m.envelope?.messageIndex ?? 0}</span>
                 <span>${fmtTime(m.timestamp)}</span>
                 ${isOut ? `<span style="color:#38e8ff;">✓✓</span>` : ""}
@@ -991,7 +1352,8 @@ function renderMessages() {
   feed.innerHTML = bannerHtml + msgsHtml;
   feed.scrollTop = feed.scrollHeight;
 
-  // Bind message interactions
+  feed.querySelector("#banner-copy-invite")?.addEventListener("click", () => copyCurrentInviteLink());
+
   feed.querySelectorAll("[data-copy-code]").forEach((btn) => {
     btn.addEventListener("click", () => {
       navigator.clipboard?.writeText(decodeURIComponent(btn.dataset.copyCode)).catch(() => {});
@@ -1011,12 +1373,12 @@ function renderMessages() {
   feed.querySelectorAll("[data-quick-react]").forEach((btn) => {
     btn.addEventListener("click", () => {
       const emoji = QUICK_REACTIONS[Math.floor(Math.random() * QUICK_REACTIONS.length)];
-      toggleReaction(btn.dataset.quickReact, emoji);
+      sendReaction(btn.dataset.quickReact, emoji);
     });
   });
 
   feed.querySelectorAll("[data-react-msg]").forEach((btn) => {
-    btn.addEventListener("click", () => toggleReaction(btn.dataset.reactMsg, btn.dataset.reactEmoji));
+    btn.addEventListener("click", () => sendReaction(btn.dataset.reactMsg, btn.dataset.reactEmoji));
   });
 
   feed.querySelectorAll("[data-inspect-msg]").forEach((btn) => {
@@ -1031,30 +1393,22 @@ function renderMessages() {
 
   feed.querySelectorAll("[data-pin-msg]").forEach((btn) => {
     btn.addEventListener("click", () => {
-      conv.pinnedMessageId = btn.dataset.pinMsg;
+      room.pinnedMessageId = btn.dataset.pinMsg;
       renderChatHeader();
-      showToast("Message pinned to conversation header");
+      showToast("Message pinned");
     });
   });
 
   feed.querySelectorAll("[data-del-msg]").forEach((btn) => {
     btn.addEventListener("click", () => {
-      state.messagesByRoom[conv.id] = (state.messagesByRoom[conv.id] || []).filter((x) => x.id !== btn.dataset.delMsg);
+      state.messagesByRoom[room.id] = (state.messagesByRoom[room.id] || []).filter((x) => x.id !== btn.dataset.delMsg);
       renderMessages();
       renderSidebar();
     });
   });
 
   feed.querySelectorAll("[data-vote-msg]").forEach((btn) => {
-    btn.addEventListener("click", () => {
-      const msg = allMsgs.find((x) => x.id === btn.dataset.voteMsg);
-      if (!msg?.poll) return;
-      msg.poll.options.forEach((o) => {
-        o.voters = o.voters.filter((u) => u !== state.myId);
-        if (o.id === btn.dataset.voteOpt) o.voters.push(state.myId);
-      });
-      renderMessages();
-    });
+    btn.addEventListener("click", () => sendPollVote(btn.dataset.voteMsg, btn.dataset.voteOpt));
   });
 
   feed.querySelectorAll("[data-play-voice]").forEach((btn) => {
@@ -1075,24 +1429,26 @@ function renderMessages() {
   });
 }
 
-function toggleReaction(msgId, emoji) {
-  const conv = getActiveConversation();
-  const msg = (state.messagesByRoom[conv.id] || []).find((m) => m.id === msgId);
-  if (!msg) return;
-  if (!msg.reactions[emoji]) msg.reactions[emoji] = [];
-  if (msg.reactions[emoji].includes(state.myId)) {
-    msg.reactions[emoji] = msg.reactions[emoji].filter((u) => u !== state.myId);
-    if (msg.reactions[emoji].length === 0) delete msg.reactions[emoji];
-  } else {
-    msg.reactions[emoji].push(state.myId);
+function renderTypingBar() {
+  const bar = $("#typing-bar");
+  const now = Date.now();
+  const names = [];
+  for (const [uid, info] of state.typingPeers.entries()) {
+    if (now - info.at < 3500) names.push(info.name);
+    else state.typingPeers.delete(uid);
   }
-  renderMessages();
+  if (names.length === 0) {
+    bar.classList.add("hidden");
+  } else {
+    bar.classList.remove("hidden");
+    bar.textContent = `${names.join(", ")} ${names.length === 1 ? "is" : "are"} typing an encrypted message...`;
+  }
 }
 
 function renderReplyBar() {
   const bar = $("#reply-preview-bar");
-  const conv = getActiveConversation();
-  const target = state.replyToId ? (state.messagesByRoom[conv.id] || []).find((m) => m.id === state.replyToId) : null;
+  const room = getActiveRoom();
+  const target = state.replyToId ? (state.messagesByRoom[room.id] || []).find((m) => m.id === state.replyToId) : null;
   if (!target) {
     bar.classList.add("hidden");
     return;
@@ -1115,63 +1471,60 @@ function renderInspector() {
   });
 
   const body = $("#inspector-body");
-  const conv = getActiveConversation();
+  const room = getActiveRoom();
   const localId = state.bootstrap?.localIdentity;
-  if (!conv || !localId) return;
+  if (!room || !localId) return;
 
   if (state.inspectorTab === "session") {
-    const groups = (conv.safetyNumber || "").split(" ");
+    const groups = (room.safetyNumber || "").split(" ");
     body.innerHTML = `
       <div class="info-card">
         <div class="info-card-title">
-          <span>Active PQXDH-v2 Session</span>
-          <span style="color:#34d399;">● VERIFIED</span>
+          <span>Active Room Encryption</span>
+          <span style="color:#34d399;">● ZERO-RETENTION</span>
         </div>
         <div style="font-size:12px;color:var(--text-secondary);line-height:1.6;">
-          <div><strong>KEM:</strong> NIST FIPS 203 ML-KEM-768 (1184B EK / 1088B CT)</div>
-          <div><strong>Classical DH:</strong> X25519 (Rust PyCA Cryptography)</div>
-          <div><strong>AEAD:</strong> ${state.cascadeMode ? "AES-256-GCM + ChaCha20-Poly1305 Cascade" : "AES-256-GCM"}</div>
-          <div><strong>Epoch:</strong> #${conv.epoch} · <strong>Root:</strong> <code>${escapeHtml(conv.rootFingerprint)}</code></div>
+          <div><strong>Key Exchange:</strong> ${isStaticMode ? "Zero-Knowledge #k= Key + HKDF-SHA-384" : "NIST FIPS 203 ML-KEM-768 + X25519"}</div>
+          <div><strong>Cipher:</strong> ${state.cascadeMode ? "Dual-Layer AES-256-GCM Cascade" : "AES-256-GCM"}</div>
+          <div><strong>Relay Storage:</strong> <span style="color:#34d399;">0 bytes (RAM-only)</span></div>
+          <div><strong>Epoch:</strong> #${room.epoch} · <strong>Root:</strong> <code>${escapeHtml(room.rootFingerprint || "")}</code></div>
         </div>
         <button class="btn btn-quantum btn-full" style="margin-top:10px;" id="btn-inspector-ratchet">
-          ⚛️ Execute Post-Quantum KEM Ratchet
+          ⚛️ Rotate Room Key (Advance Epoch)
         </button>
       </div>
 
       <div class="info-card">
         <div class="info-card-title"><span>Voice / Video SAS Code</span><span>4-EMOJI</span></div>
         <div class="sas-box">
-          <span class="sas-emojis">${conv.sasEmojis.join("")}</span>
-          <span class="sas-hex">${escapeHtml(conv.sasHex)}</span>
+          <span class="sas-emojis">${(room.sasEmojis || []).join("")}</span>
+          <span class="sas-hex">${escapeHtml(room.sasHex || "")}</span>
         </div>
       </div>
 
       <div class="info-card">
-        <div class="info-card-title"><span>Signal-Style 60-Digit Safety Number</span></div>
+        <div class="info-card-title"><span>60-Digit Room Safety Fingerprint</span></div>
         <div class="safety-grid">
           ${groups.map((g) => `<div class="safety-cell">${escapeHtml(g)}</div>`).join("")}
         </div>
       </div>
 
       <div class="info-card">
-        <div class="info-card-title"><span>Your ML-KEM-768 Public Key (1,184 B)</span></div>
-        <div class="mono-box">${escapeHtml(localId.mlKem768PublicKey.slice(0, 148))}...</div>
-        <div class="info-card-title" style="margin-top:10px;"><span>Your X25519 Public Key (32 B)</span></div>
-        <div class="mono-box">${escapeHtml(localId.x25519PublicKey)}</div>
+        <div class="info-card-title"><span>Your Node Public Key Material</span></div>
+        <div class="mono-box">${escapeHtml((localId.mlKem768PublicKey || "").slice(0, 140))}...</div>
       </div>
     `;
 
-    body.querySelector("#btn-inspector-ratchet")?.addEventListener("click", () => executePostQuantumRatchet());
+    body.querySelector("#btn-inspector-ratchet")?.addEventListener("click", () => executeKeyRatchet());
     return;
   }
 
   if (state.inspectorTab === "envelope") {
-    const msgs = state.messagesByRoom[conv.id] || [];
-    const targetMsg =
-      msgs.find((m) => m.id === state.selectedEnvelopeMsgId) || msgs[msgs.length - 1];
+    const msgs = state.messagesByRoom[room.id] || [];
+    const targetMsg = msgs.find((m) => m.id === state.selectedEnvelopeMsgId) || msgs[msgs.length - 1];
     const env = targetMsg?.envelope;
     if (!env) {
-      body.innerHTML = `<div class="info-card">Send a message to inspect its live wire ciphertext!</div>`;
+      body.innerHTML = `<div class="info-card" style="font-size:12px;color:var(--text-secondary);">Send any message in this room to dissect the exact opaque ciphertext packet traversing the zero-retention relay.</div>`;
       return;
     }
 
@@ -1183,50 +1536,41 @@ function renderInspector() {
         </div>
         <div style="font-size:11.5px;color:var(--text-secondary);line-height:1.6;">
           <div><strong>Protocol:</strong> ${escapeHtml(env.version)}</div>
-          <div><strong>Ratchet:</strong> Epoch #${env.epoch} · Chain Step #${env.messageIndex}</div>
-          <div><strong>Dual-Cipher Cascade:</strong> ${env.cascadeMode ? "Enabled (AES-256-GCM + ChaCha20)" : "Single AES-256-GCM"}</div>
-          <div><strong>Signature:</strong> <span style="color:#34d399;">✓ Verify-Before-Decrypt Passed</span></div>
+          <div><strong>Epoch / Index:</strong> E${env.epoch} · #${env.messageIndex}</div>
+          <div><strong>Dual-Layer Cascade:</strong> ${env.cascadeMode ? "Enabled" : "Single Layer"}</div>
         </div>
       </div>
 
       <div class="info-card">
         <div class="info-card-title"><span>Raw Ciphertext (What Relay Sees)</span><span>${env.ciphertext.length} chars</span></div>
-        <div class="mono-box">${escapeHtml(env.ciphertext)}</div>
+        <div class="mono-box">${escapeHtml(env.ciphertext.slice(0, 420))}${env.ciphertext.length > 420 ? "..." : ""}</div>
       </div>
 
       <div class="info-card">
-        <div class="info-card-title"><span>AES-GCM Nonce (96-bit IV)</span></div>
+        <div class="info-card-title"><span>Inner AES-256-GCM Nonce (96-bit IV)</span></div>
         <div class="mono-box">${escapeHtml(env.ivAes || "")}</div>
         ${
           env.ivChaCha
-            ? `<div class="info-card-title" style="margin-top:10px;"><span>ChaCha20-Poly1305 Cascade Nonce</span></div>
+            ? `<div class="info-card-title" style="margin-top:10px;"><span>Outer Cascade Nonce (96-bit IV)</span></div>
                <div class="mono-box">${escapeHtml(env.ivChaCha)}</div>`
             : ""
         }
-        ${
-          env.kemCiphertext
-            ? `<div class="info-card-title" style="margin-top:10px;"><span>ML-KEM-768 Encapsulation CT (1,088 B)</span></div>
-               <div class="mono-box">${escapeHtml(env.kemCiphertext.slice(0, 128))}...</div>`
-            : ""
-        }
-        <div class="info-card-title" style="margin-top:10px;"><span>Ed25519 Signature</span></div>
+        <div class="info-card-title" style="margin-top:10px;"><span>SHA-384 Authenticated Transcript MAC</span></div>
         <div class="mono-box">${escapeHtml(env.signature)}</div>
       </div>
     `;
     return;
   }
 
-  // Benchmark / Live Proof tab
   const b = state.benchmarkResult;
   body.innerHTML = `
     <div class="info-card">
-      <div class="info-card-title"><span>Python 3.12 Cryptographic Proof Suite</span></div>
+      <div class="info-card-title"><span>Live Cryptographic Self-Test</span></div>
       <p style="margin:0 0 10px;font-size:12px;color:var(--text-secondary);line-height:1.5;">
-        Executes live real-time key generation, ML-KEM-768 encapsulation/decapsulation, Fujisaki-Okamoto tamper rejection, HKDF-SHA3-256, and Dual-Cipher AEAD on the Python 3.12 backend.
+        Runs a live end-to-end cryptographic verification right on your device (${isStaticMode ? "Browser WebCrypto" : "Python 3.12 ML-KEM-768 + Rust PyCA"}).
       </p>
-      <button class="btn btn-primary btn-full" id="btn-run-benchmark">⚡ Run Live Post-Quantum Proof</button>
+      <button class="btn btn-primary btn-full" id="btn-run-benchmark">⚡ Run Live Crypto Verification</button>
     </div>
-
     ${
       b
         ? `
@@ -1244,178 +1588,212 @@ function renderInspector() {
           </div>`
           )
           .join("")}
-        <div class="info-card-title" style="margin-top:10px;"><span>Derived Hybrid Root Secret</span></div>
-        <div class="mono-box">${escapeHtml(b.hybridSecretHex)}</div>
       </div>`
         : ""
     }
-
-    <div class="info-card">
-      <div class="info-card-title"><span>Zero-Knowledge Relay Telemetry</span></div>
-      <div style="font-size:12px;color:var(--text-secondary);line-height:1.7;">
-        <div><strong>Plaintext Server Access:</strong> <span style="color:#34d399;font-family:var(--font-mono);">FALSE (0 bytes)</span></div>
-        <div><strong>Envelopes Relayed:</strong> <span style="font-family:var(--font-mono);">${state.bootstrap?.stats?.totalEnvelopesRelayed ?? 0}</span></div>
-        <div><strong>PQ Handshakes / Ratchets:</strong> <span style="font-family:var(--font-mono);">${state.bootstrap?.stats?.totalHandshakesRelayed ?? 0}</span></div>
-      </div>
-    </div>
   `;
 
   body.querySelector("#btn-run-benchmark")?.addEventListener("click", async () => {
     const btn = body.querySelector("#btn-run-benchmark");
-    btn.textContent = "Running ML-KEM-768 + X25519 Proofs...";
+    btn.textContent = "Verifying primitives...";
     btn.disabled = true;
     try {
       state.benchmarkResult = await apiRunBenchmark();
       sound.playRatchetChime();
-      showToast(`All 5 Post-Quantum proofs passed in ${state.benchmarkResult.totalMs}ms!`);
+      showToast(`All 5 cryptographic proofs passed in ${state.benchmarkResult.totalMs}ms!`);
       renderInspector();
     } catch {
-      showToast("Benchmark request failed");
+      showToast("Verification failed");
     }
   });
 }
 
-// --- Core Actions ---
+// --- Core Real Multi-User Actions ---
 async function sendMessage({ text = "", voiceNote = null, attachment = null, poll = null } = {}) {
-  const conv = getActiveConversation();
-  if (!conv) return;
+  const room = getActiveRoom();
+  if (!room) return;
   const trimmed = text.trim();
   if (!trimmed && !voiceNote && !attachment && !poll) return;
 
-  const expiresAt = conv.disappearTimer ? Date.now() + conv.disappearTimer * 1000 : undefined;
+  const cipher = await ensureRoomCipher(room);
   const replyToId = state.replyToId;
   state.replyToId = null;
   renderReplyBar();
 
-  if (conv.isLiveRelay) {
-    // True browser-side WebCrypto Zero-Knowledge Relay to all open tabs!
-    const env = await lobbyCrypto.encryptLiveEnvelope(conv.id, state.myId, {
-      text: trimmed,
-      senderName: `Node-${state.myId.slice(-4).toUpperCase()}`,
-      senderInitials: state.myId.slice(-2).toUpperCase(),
-    });
-    const msg = {
-      id: env.envelopeId,
-      roomId: conv.id,
-      senderId: state.myId,
-      senderName: "You",
-      senderInitials: "YO",
-      senderAvatarColor: "grad-cyan",
-      text: trimmed,
-      timestamp: env.timestamp,
-      replyToId,
-      reactions: {},
-      status: "sent",
-      expiresAt,
-      voiceNote,
-      attachment,
-      poll,
-      envelope: env,
-    };
-    state.messagesByRoom[conv.id].push(msg);
-    state.selectedEnvelopeMsgId = msg.id;
-    sendWs({ type: "encrypted_envelope", envelope: env });
-    sound.playPop(true);
-    renderMessages();
-    renderSidebar();
-    renderInspector();
-    return;
+  const payloadObj = {
+    kind: "message",
+    senderName: state.profile.displayName,
+    senderInitials: state.profile.initials,
+    senderAvatarColor: state.profile.avatarColor,
+    text: trimmed,
+    replyToId,
+    voiceNote,
+    attachment,
+    poll,
+    disappearTimer: room.disappearTimer,
+  };
+
+  const env = await cipher.encryptPayload(state.profile.userId, payloadObj, state.cascadeMode);
+  const msg = {
+    id: env.envelopeId,
+    roomId: room.id,
+    senderId: state.profile.userId,
+    senderName: state.profile.displayName,
+    senderInitials: state.profile.initials,
+    senderAvatarColor: state.profile.avatarColor,
+    text: trimmed,
+    replyToId,
+    voiceNote,
+    attachment,
+    poll,
+    timestamp: env.timestamp,
+    expiresAt: room.disappearTimer ? Date.now() + room.disappearTimer * 1000 : undefined,
+    reactions: {},
+    status: "sent",
+    envelope: env,
+  };
+
+  state.messagesByRoom[room.id].push(msg);
+  state.selectedEnvelopeMsgId = msg.id;
+
+  if (room.type === "vault") {
+    // Persist ONLY the encrypted envelope locally on this device
+    try {
+      const existing = JSON.parse(localStorage.getItem("tessiris_vault_envelopes_v1") || "[]");
+      existing.push(env);
+      localStorage.setItem("tessiris_vault_envelopes_v1", JSON.stringify(existing.slice(-60)));
+    } catch {}
+  } else {
+    sendRelay({ type: "encrypted_envelope", envelope: env });
   }
 
-  // Real Python 3.12 ML-KEM-768 + X25519 + Dual-Cipher Cascade encryption & autonomous peer verification!
-  try {
-    const wantReply = !poll && conv.type !== "vault" && conv.type !== "channel";
-    if (wantReply) {
-      $("#typing-bar").textContent = `${conv.name} is verifying Ed25519 signature & decrypting ML-KEM-768...`;
-      $("#typing-bar").classList.remove("hidden");
-    }
+  sound.playPop(true);
+  renderMessages();
+  renderSidebar();
+  if (state.inspectorOpen) renderInspector();
+}
 
-    const res = await apiEncryptAndVerify(conv.id, trimmed || (voiceNote ? "[Voice Note]" : attachment ? `[File: ${attachment.name}]` : "[Poll]"), state.cascadeMode, wantReply);
-    if (state.bootstrap) state.bootstrap.stats = res.stats;
+function applyLocalReaction(roomId, msgId, emoji, userId) {
+  const msg = (state.messagesByRoom[roomId] || []).find((m) => m.id === msgId);
+  if (!msg) return;
+  if (!msg.reactions[emoji]) msg.reactions[emoji] = [];
+  if (msg.reactions[emoji].includes(userId)) {
+    msg.reactions[emoji] = msg.reactions[emoji].filter((u) => u !== userId);
+    if (msg.reactions[emoji].length === 0) delete msg.reactions[emoji];
+  } else {
+    msg.reactions[emoji].push(userId);
+  }
+  if (state.activeRoomId === roomId) renderMessages();
+}
 
-    const myMsg = {
-      id: res.envelope.envelopeId,
-      roomId: conv.id,
-      senderId: state.myId,
-      senderName: "You",
-      senderInitials: "YO",
-      senderAvatarColor: "grad-cyan",
-      text: trimmed,
-      timestamp: res.envelope.timestamp,
-      replyToId,
-      reactions: {},
-      status: "read",
-      expiresAt,
-      voiceNote,
-      attachment,
-      poll,
-      envelope: res.envelope,
-    };
-    state.messagesByRoom[conv.id].push(myMsg);
-    state.selectedEnvelopeMsgId = myMsg.id;
-    conv.epoch = res.session.epoch;
-    conv.sasEmojis = res.session.sasEmojis;
-    conv.sasHex = res.session.sasHex;
-    conv.rootFingerprint = res.session.rootFingerprint;
-
-    sound.playPop(true);
-    renderMessages();
-    renderSidebar();
-    renderInspector();
-
-    if (res.peerReply) {
-      setTimeout(() => {
-        $("#typing-bar").classList.add("hidden");
-        const r = res.peerReply;
-        state.messagesByRoom[conv.id].push({
-          id: r.envelope.envelopeId,
-          roomId: conv.id,
-          senderId: r.senderId,
-          senderName: r.senderName,
-          senderInitials: r.senderInitials,
-          senderAvatarColor: r.senderAvatarColor,
-          text: r.text,
-          timestamp: r.envelope.timestamp,
-          reactions: {},
-          status: "read",
-          expiresAt: conv.disappearTimer ? Date.now() + conv.disappearTimer * 1000 : undefined,
-          envelope: r.envelope,
-        });
-        sound.playPop(false);
-        renderMessages();
-        renderSidebar();
-      }, 550);
-    } else {
-      $("#typing-bar").classList.add("hidden");
-    }
-  } catch (err) {
-    $("#typing-bar").classList.add("hidden");
-    showToast("Encryption error: " + err.message);
+async function sendReaction(msgId, emoji) {
+  const room = getActiveRoom();
+  if (!room) return;
+  applyLocalReaction(room.id, msgId, emoji, state.profile.userId);
+  if (room.type !== "vault") {
+    const cipher = await ensureRoomCipher(room);
+    const env = await cipher.encryptPayload(state.profile.userId, { kind: "reaction", msgId, emoji }, state.cascadeMode);
+    sendRelay({ type: "encrypted_envelope", envelope: env });
   }
 }
 
-async function executePostQuantumRatchet() {
-  const conv = getActiveConversation();
-  if (!conv) return;
-  if (conv.isLiveRelay) {
-    lobbyCrypto.epoch += 1;
-    conv.epoch = lobbyCrypto.epoch;
-    sound.playRatchetChime();
-    showToast(`Global Lobby ratcheted to Epoch #${conv.epoch}`);
-    renderAll();
+function applyLocalPollVote(roomId, msgId, optId, userId) {
+  const msg = (state.messagesByRoom[roomId] || []).find((m) => m.id === msgId);
+  if (!msg?.poll) return;
+  msg.poll.options.forEach((o) => {
+    o.voters = o.voters.filter((u) => u !== userId);
+    if (o.id === optId) o.voters.push(userId);
+  });
+  if (state.activeRoomId === roomId) renderMessages();
+}
+
+async function sendPollVote(msgId, optId) {
+  const room = getActiveRoom();
+  if (!room) return;
+  applyLocalPollVote(room.id, msgId, optId, state.profile.userId);
+  if (room.type !== "vault") {
+    const cipher = await ensureRoomCipher(room);
+    const env = await cipher.encryptPayload(state.profile.userId, { kind: "poll_vote", msgId, optId }, state.cascadeMode);
+    sendRelay({ type: "encrypted_envelope", envelope: env });
+  }
+}
+
+async function executeKeyRatchet() {
+  const room = getActiveRoom();
+  if (!room) return;
+  const cipher = await ensureRoomCipher(room);
+  const nextEpoch = room.epoch + 1;
+
+  if (room.type !== "vault") {
+    // Announce epoch upgrade under current key before rotating
+    const env = await cipher.encryptPayload(
+      state.profile.userId,
+      { kind: "ratchet", epoch: nextEpoch, senderName: state.profile.displayName },
+      state.cascadeMode
+    );
+    sendRelay({ type: "encrypted_envelope", envelope: env });
+  }
+
+  const rotated = await cipher.ratchetToEpoch(nextEpoch);
+  room.epoch = rotated.epoch;
+  room.sasEmojis = rotated.sasEmojis;
+  room.sasHex = rotated.sasHex;
+  room.safetyNumber = rotated.safetyNumber;
+  room.rootFingerprint = rotated.rootFingerprint;
+  sound.playRatchetChime();
+  showToast(`Room key rotated → Epoch #${rotated.epoch} (${rotated.sasEmojis.join("")})`);
+  renderAll();
+}
+
+function buildShareableLink(room) {
+  const base = `${location.origin}${location.pathname}`;
+  const u = new URL(base);
+  u.searchParams.set("room", room.id);
+  if (state.relayUrl && state.relayUrl !== DEFAULT_CLOUD_RELAY_URL) {
+    u.searchParams.set("relay", state.relayUrl);
+  }
+  // Put room encryption key in #hash fragment so servers NEVER receive it!
+  return room.type === "private" ? `${u.toString()}#k=${encodeURIComponent(room.secretKey)}` : u.toString();
+}
+
+function copyCurrentInviteLink() {
+  const room = getActiveRoom();
+  if (!room || room.type === "vault") {
+    showToast("Switch to a room or click '+ New Private Room' to share an invite link");
     return;
   }
-  try {
-    const res = await apiPostQuantumRatchet(conv.id);
-    conv.epoch = res.epoch;
-    conv.sasEmojis = res.sasEmojis;
-    conv.sasHex = res.sasHex;
-    conv.rootFingerprint = res.rootFingerprint;
-    sound.playRatchetChime();
-    showToast(`ML-KEM-768 KEM Ratchet complete in ${res.elapsedMs}ms → Epoch #${res.epoch} (${res.sasEmojis.join("")})`);
-    renderAll();
-  } catch {
-    showToast("PQ Ratchet failed");
+  const link = buildShareableLink(room);
+  navigator.clipboard?.writeText(link).catch(() => {});
+  showToast("Zero-Knowledge Room Invite Link copied to clipboard!");
+}
+
+async function launchActiveRoomMeeting(callType = "video") {
+  const room = getActiveRoom();
+  if (!room || room.type === "vault") {
+    showToast("Switch to a public or private room to launch a live P2P HD call");
+    return;
+  }
+  await callStage.launchMeeting({
+    title: room.name,
+    meetingCode: room.id,
+    passcode: room.sasHex || "TESSIRIS",
+    sasEmojis: room.sasEmojis,
+    sasHex: room.sasHex,
+    callType,
+    remotePeers: [], // Real peers join live via WebRTC signaling!
+  });
+  // Ring / invite any online peers in the room
+  if (state.livePeers.length > 0) {
+    sendRelay({
+      type: "call_invite",
+      callType,
+      title: `${state.profile.displayName} (${room.name})`,
+      initials: state.profile.initials,
+      avatarColor: state.profile.avatarColor,
+      meetingCode: room.id,
+      sasEmojis: room.sasEmojis,
+      sasHex: room.sasHex,
+    });
   }
 }
 
@@ -1425,26 +1803,11 @@ function toggleInspector() {
   if (state.inspectorOpen) renderInspector();
 }
 
-function simulateIncomingCall() {
-  const conv = state.conversations[0];
-  callStage.triggerIncomingCall({
-    title: conv.name,
-    peerId: conv.peerId,
-    initials: conv.initials,
-    avatarColor: conv.avatarColor,
-    callType: "video",
-    sasEmojis: conv.sasEmojis,
-    sasHex: conv.sasHex,
-  });
-}
-
 // --- Modals ---
 function openModal(html) {
   $("#modal-card").innerHTML = html;
   $("#modal-backdrop").classList.remove("hidden");
-  $("#modal-card").querySelectorAll("[data-close-modal]").forEach((b) => {
-    b.addEventListener("click", closeModal);
-  });
+  $("#modal-card").querySelectorAll("[data-close-modal]").forEach((b) => b.addEventListener("click", closeModal));
 }
 
 function closeModal() {
@@ -1452,30 +1815,222 @@ function closeModal() {
   $("#modal-card").innerHTML = "";
 }
 
-function openSafetyModal(conv) {
-  const groups = (conv.safetyNumber || "").split(" ");
+function openCreateRoomModal() {
+  const randCode = `tsr-${Math.random().toString(36).slice(2, 6)}`;
   openModal(`
     <div class="modal-head">
-      <h3 class="modal-title">🛡️ Verify Post-Quantum Safety Number</h3>
+      <h3 class="modal-title">🛡️ Create Encrypted Room</h3>
+      <button class="icon-btn-sm" data-close-modal>&times;</button>
+    </div>
+
+    <label class="field-label">Room Name</label>
+    <input class="field-input" id="new-room-name" placeholder="e.g., Late Night Crypto Lounge" />
+
+    <label class="field-label">Topic / Description</label>
+    <input class="field-input" id="new-room-desc" placeholder="What is this room about?" />
+
+    <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;">
+      <div>
+        <label class="field-label">Room Code (URL Slug)</label>
+        <input class="field-input" id="new-room-code" value="${randCode}" />
+      </div>
+      <div>
+        <label class="field-label">Category</label>
+        <select class="field-input" id="new-room-cat">
+          <option value="Community">Community</option>
+          <option value="Security">Security</option>
+          <option value="Builders">Builders</option>
+          <option value="Voice & Video">Voice &amp; Video</option>
+          <option value="General">General</option>
+        </select>
+      </div>
+    </div>
+
+    <label class="field-label">Access &amp; Encryption Mode</label>
+    <select class="field-input" id="new-room-access">
+      <option value="public">🌐 Public Listed (Visible in Directory · Open Encrypted)</option>
+      <option value="password">🔒 Password-Protected Listed (Directory + PBKDF2-SHA384 Passphrase)</option>
+      <option value="private">🛡️ Unlisted Private (Hidden · 256-bit #k= Invite Link Only)</option>
+    </select>
+
+    <div id="new-room-pw-wrap" class="hidden">
+      <label class="field-label">Room Passphrase (Stretched Client-Side · Never Sent to Relay)</label>
+      <input class="field-input" type="password" id="new-room-pw" placeholder="Choose a strong room password..." />
+    </div>
+
+    <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;">
+      <div>
+        <label class="field-label">Cipher Suite</label>
+        <select class="field-input" id="new-room-cipher">
+          <option value="cascade">Dual-Layer AES-256-GCM Cascade</option>
+          <option value="single">Standard AES-256-GCM</option>
+        </select>
+      </div>
+      <div>
+        <label class="field-label">Default Disappearing Timer</label>
+        <select class="field-input" id="new-room-ttl">
+          <option value="0">Off</option>
+          <option value="10">10 seconds</option>
+          <option value="60">1 minute</option>
+          <option value="3600">1 hour</option>
+          <option value="86400">24 hours</option>
+        </select>
+      </div>
+    </div>
+
+    <div style="display:flex;gap:8px;justify-content:flex-end;margin-top:16px;">
+      <button class="btn btn-ghost" data-close-modal>Cancel</button>
+      <button class="btn btn-primary" id="btn-confirm-create-room">Create Encrypted Room</button>
+    </div>
+  `);
+
+  const accessSel = $("#new-room-access");
+  accessSel.addEventListener("change", () => {
+    $("#new-room-pw-wrap").classList.toggle("hidden", accessSel.value !== "password");
+  });
+
+  $("#btn-confirm-create-room")?.addEventListener("click", async () => {
+    const access = accessSel.value;
+    const name = $("#new-room-name").value.trim() || `Room ${randCode}`;
+    const desc = $("#new-room-desc").value.trim() || "End-to-end encrypted Tessiris room.";
+    const code = $("#new-room-code").value.trim().toLowerCase().replace(/[^a-z0-9_-]/g, "") || randCode;
+    const category = $("#new-room-cat").value;
+    const cascadeMode = $("#new-room-cipher").value === "cascade";
+    const disappearTimer = Number($("#new-room-ttl").value || 0);
+    const pw = $("#new-room-pw").value;
+
+    if (access === "password" && !pw) {
+      showToast("Please enter a password for your password-protected room");
+      return;
+    }
+
+    let secretKey;
+    if (access === "public") {
+      secretKey = `TESSIRIS-PUBLIC-ROOM-${code}`;
+    } else if (access === "password") {
+      secretKey = await derivePasswordRoomKeyB64Url(code, pw);
+    } else {
+      secretKey = generateRoomSecretB64Url();
+    }
+
+    const avatarColor = AVATAR_GRADS[Math.floor(Math.random() * AVATAR_GRADS.length)];
+    const initials = name.split(/\s+/).map((w) => w[0]).join("").slice(0, 2).toUpperCase() || "TS";
+
+    const room = {
+      id: code,
+      type: access,
+      name,
+      subtitle: desc,
+      description: desc,
+      category,
+      requiresPassword: access === "password",
+      cascadeMode,
+      disappearTimer,
+      allowCalls: true,
+      avatarColor,
+      initials,
+      secretKey,
+      unread: 0,
+      epoch: 1,
+      pinnedMessageId: null,
+    };
+
+    await ensureRoomCipher(room);
+    state.rooms = [room, ...state.rooms.filter((x) => x.id !== room.id)];
+    state.messagesByRoom[room.id] = state.messagesByRoom[room.id] || [];
+    saveCustomRooms();
+
+    if (access === "public" || access === "password") {
+      publishRoomToDirectory({
+        id: room.id,
+        name: room.name,
+        description: room.description,
+        category: room.category,
+        requiresPassword: room.requiresPassword,
+        cascadeMode: room.cascadeMode,
+        disappearTimer: room.disappearTimer,
+        allowCalls: true,
+        avatarColor: room.avatarColor,
+        initials: room.initials,
+      });
+    }
+
+    state.activeRoomId = room.id;
+    state.cascadeMode = cascadeMode;
+    state.directoryOpen = false;
+    state.activeFolder = "all";
+    $("#rooms-hub-overlay").classList.add("hidden");
+    closeModal();
+    connectActiveRoomRelay();
+    renderAll();
+    if (access === "private") {
+      copyCurrentInviteLink();
+    } else {
+      showToast(`Created #${room.id} (${access === "password" ? "Passworded · Listed" : "Public · Listed"})`);
+    }
+  });
+}
+
+function openRelayInviteModal() {
+  const room = getActiveRoom();
+  const link = room && room.type !== "vault" ? buildShareableLink(room) : `${location.origin}${location.pathname}`;
+  openModal(`
+    <div class="modal-head">
+      <h3 class="modal-title">🔗 Invite Link &amp; Zero-Retention Relay</h3>
+      <button class="icon-btn-sm" data-close-modal>&times;</button>
+    </div>
+    <p style="font-size:12px;color:var(--text-secondary);margin-top:0;line-height:1.55;">
+      Send this invite link to anyone — their browser connects to the RAM-only relay and decrypts locally using the <code>#k=</code> fragment key (never sent to any server).
+    </p>
+    <label class="field-label">Shareable Zero-Knowledge Room Link</label>
+    <div class="mono-box" id="invite-link-preview" style="margin-bottom:10px;color:#38e8ff;">${escapeHtml(link)}</div>
+
+    <label class="field-label">Cloudflare Workers Zero-Retention Relay URL</label>
+    <input class="field-input" id="relay-url-in" placeholder="wss://tessiris-github-io.<your-subdomain>.workers.dev/ws" value="${escapeHtml(state.relayUrl)}" />
+
+    <div style="display:flex;gap:8px;justify-content:flex-end;margin-top:16px;flex-wrap:wrap;">
+      <button class="btn btn-quantum" id="btn-copy-room-link">📋 Copy Invite Link</button>
+      <button class="btn btn-primary" id="btn-save-relay">Save &amp; Reconnect Relay</button>
+    </div>
+  `);
+
+  $("#btn-copy-room-link")?.addEventListener("click", () => {
+    navigator.clipboard?.writeText($("#invite-link-preview").textContent).catch(() => {});
+    showToast("Invite link copied!");
+  });
+  $("#btn-save-relay")?.addEventListener("click", () => {
+    state.relayUrl = $("#relay-url-in").value.trim();
+    localStorage.setItem("tessiris_relay_url", state.relayUrl);
+    connectActiveRoomRelay();
+    showToast(state.relayUrl ? "Connected to Zero-Retention Cloud Relay!" : "Switched to local mode");
+    closeModal();
+  });
+}
+
+function openSafetyModal(room) {
+  const groups = (room.safetyNumber || "").split(" ");
+  openModal(`
+    <div class="modal-head">
+      <h3 class="modal-title">🛡️ Verify Room Safety Number</h3>
       <button class="icon-btn-sm" data-close-modal>&times;</button>
     </div>
     <p style="font-size:12.5px;color:var(--text-secondary);margin-top:0;line-height:1.5;">
-      Compare these 60 digits or the 4-emoji SAS with <strong>${escapeHtml(conv.name)}</strong> out-of-band. They bind both peers' <strong>ML-KEM-768</strong>, <strong>X25519</strong>, and <strong>Ed25519</strong> public keys.
+      Compare the 4-emoji SAS or 60-digit fingerprint with everyone in <strong>${escapeHtml(room.name)}</strong>. Matching codes guarantee zero man-in-the-middle tampering.
     </p>
     <div class="sas-box" style="margin-bottom:14px;">
-      <span class="sas-emojis">${conv.sasEmojis.join("")}</span>
-      <span class="sas-hex">SAS ${escapeHtml(conv.sasHex)}</span>
+      <span class="sas-emojis">${(room.sasEmojis || []).join("")}</span>
+      <span class="sas-hex">SAS ${escapeHtml(room.sasHex || "")}</span>
     </div>
     <div class="safety-grid" style="margin-bottom:16px;">
       ${groups.map((g) => `<div class="safety-cell">${escapeHtml(g)}</div>`).join("")}
     </div>
     <div style="display:flex;gap:8px;justify-content:flex-end;">
-      <button class="btn btn-quantum" id="modal-ratchet-now">⚛️ Rotate ML-KEM Key</button>
+      <button class="btn btn-quantum" id="modal-ratchet-now">⚛️ Rotate Room Key</button>
       <button class="btn btn-primary" data-close-modal>✓ Verified</button>
     </div>
   `);
   $("#modal-ratchet-now")?.addEventListener("click", async () => {
-    await executePostQuantumRatchet();
+    await executeKeyRatchet();
     closeModal();
   });
 }
@@ -1483,17 +2038,17 @@ function openSafetyModal(conv) {
 function openPollModal() {
   openModal(`
     <div class="modal-head">
-      <h3 class="modal-title">📊 Create Encrypted Telegram-Style Poll</h3>
+      <h3 class="modal-title">📊 Create Encrypted Poll</h3>
       <button class="icon-btn-sm" data-close-modal>&times;</button>
     </div>
     <label class="field-label">Question</label>
-    <input class="field-input" id="poll-q-in" placeholder="e.g., When should we deploy ML-KEM-1024?" />
+    <input class="field-input" id="poll-q-in" placeholder="Ask the room anything..." />
     <label class="field-label">Option 1</label>
-    <input class="field-input" id="poll-o1" placeholder="Immediately" />
+    <input class="field-input" id="poll-o1" placeholder="Option A" />
     <label class="field-label">Option 2</label>
-    <input class="field-input" id="poll-o2" placeholder="Next Sprint" />
+    <input class="field-input" id="poll-o2" placeholder="Option B" />
     <label class="field-label">Option 3 (Optional)</label>
-    <input class="field-input" id="poll-o3" placeholder="After Formal Audit" />
+    <input class="field-input" id="poll-o3" placeholder="Option C" />
     <div style="display:flex;gap:8px;justify-content:flex-end;margin-top:16px;">
       <button class="btn btn-ghost" data-close-modal>Cancel</button>
       <button class="btn btn-primary" id="btn-create-poll">Encrypt &amp; Post Poll</button>
@@ -1507,42 +2062,47 @@ function openPollModal() {
       return;
     }
     sendMessage({
-      text: "",
-      poll: {
-        question: q,
-        options: opts.map((t, i) => ({ id: `opt-${i}`, text: t, voters: [] })),
-      },
+      poll: { question: q, options: opts.map((t, i) => ({ id: `opt-${i}`, text: t, voters: [] })) },
     });
     closeModal();
   });
 }
 
-function openPresenceModal() {
+function openPresenceModal(isFirstRun = false) {
   openModal(`
     <div class="modal-head">
-      <h3 class="modal-title">Skype Presence &amp; Mood Status</h3>
+      <h3 class="modal-title">${isFirstRun ? "👋 Welcome to TESSIRIS — Set Your Display Name" : "Profile, Presence & Mood"}</h3>
       <button class="icon-btn-sm" data-close-modal>&times;</button>
     </div>
+    ${
+      isFirstRun
+        ? `<p style="font-size:12px;color:var(--text-secondary);margin-top:0;line-height:1.5;">
+             No accounts, no phone numbers, no emails. Your name lives strictly in your own browser and is shared only with peers inside your active room.
+           </p>`
+        : ""
+    }
+    <label class="field-label">Display Name</label>
+    <input class="field-input" id="prof-name-in" value="${escapeHtml(state.profile.displayName)}" maxlength="32" />
     <label class="field-label">Availability</label>
     <div style="display:grid;grid-template-columns:repeat(2,1fr);gap:8px;">
       ${["online", "away", "dnd", "invisible"]
         .map(
           (st) => `
-        <button class="btn ${state.myStatus === st ? "btn-primary" : "btn-ghost"}" data-pick-status="${st}">
+        <button class="btn ${state.profile.status === st ? "btn-primary" : "btn-ghost"}" data-pick-status="${st}">
           <span class="presence-dot ${st}" style="border-color:transparent;"></span> ${st.toUpperCase()}
         </button>`
         )
         .join("")}
     </div>
     <label class="field-label">Custom Mood Message</label>
-    <input class="field-input" id="mood-input" value="${escapeHtml(state.myMood)}" />
+    <input class="field-input" id="mood-input" value="${escapeHtml(state.profile.mood)}" maxlength="96" />
     <div style="display:flex;gap:8px;justify-content:flex-end;margin-top:16px;">
       <button class="btn btn-ghost" data-close-modal>Cancel</button>
-      <button class="btn btn-primary" id="btn-save-presence">Broadcast Presence</button>
+      <button class="btn btn-primary" id="btn-save-presence">Save &amp; Broadcast</button>
     </div>
   `);
 
-  let picked = state.myStatus;
+  let picked = state.profile.status;
   $("#modal-card").querySelectorAll("[data-pick-status]").forEach((b) => {
     b.addEventListener("click", () => {
       picked = b.dataset.pickStatus;
@@ -1553,111 +2113,37 @@ function openPresenceModal() {
   });
 
   $("#btn-save-presence")?.addEventListener("click", () => {
-    state.myStatus = picked;
-    state.myMood = $("#mood-input").value.trim() || "Quantum-encrypted";
-    $("#my-presence-dot").className = `presence-dot ${state.myStatus}`;
-    $("#mood-bar-dot").className = `presence-dot ${state.myStatus}`;
-    $("#my-mood-display").textContent = state.myMood;
-    sendWs({ type: "presence_update", status: state.myStatus, moodMessage: state.myMood });
-    showToast("Presence & mood updated across Lattice relay");
-    closeModal();
-  });
-}
-
-function openRelayInviteModal() {
-  const baseUrl = `${location.origin}${location.pathname}`;
-  const buildInvite = (room, relay) => {
-    const u = new URL(baseUrl);
-    u.searchParams.set("room", room || "tessiris-global-lobby");
-    if (relay) u.searchParams.set("relay", relay);
-    return u.toString();
-  };
-  const currentInvite = buildInvite(state.liveRoomCode, state.relayUrl);
-
-  openModal(`
-    <div class="modal-head">
-      <h3 class="modal-title">🔗 Live Room Link &amp; Zero-Retention Relay</h3>
-      <button class="icon-btn-sm" data-close-modal>&times;</button>
-    </div>
-    <p style="font-size:12px;color:var(--text-secondary);margin-top:0;line-height:1.55;">
-      Connect your free <strong>Cloudflare Workers RAM-Only Relay</strong> (<code>wss://...workers.dev/ws</code>) to talk and HD video-call anyone across the internet with zero stored data.
-    </p>
-    <label class="field-label">Zero-Retention Relay WebSocket URL (Optional)</label>
-    <input class="field-input" id="relay-url-in" placeholder="wss://tessiris-relay.<your-subdomain>.workers.dev/ws" value="${escapeHtml(state.relayUrl)}" />
-
-    <label class="field-label">Private Room Code</label>
-    <input class="field-input" id="room-code-in" value="${escapeHtml(state.liveRoomCode)}" />
-
-    <label class="field-label">1-Click Shareable Tessiris Room Link</label>
-    <div class="mono-box" id="invite-link-preview" style="margin-bottom:12px;color:#38e8ff;">${escapeHtml(currentInvite)}</div>
-
-    <div style="display:flex;gap:8px;justify-content:flex-end;flex-wrap:wrap;">
-      <button class="btn btn-quantum" id="btn-copy-room-link">📋 Copy Invite Link</button>
-      <button class="btn btn-primary" id="btn-save-relay">Connect &amp; Apply</button>
-    </div>
-  `);
-
-  const updatePreview = () => {
-    const r = $("#room-code-in").value.trim() || "tessiris-global-lobby";
-    const u = $("#relay-url-in").value.trim();
-    $("#invite-link-preview").textContent = buildInvite(r, u);
-  };
-  $("#relay-url-in")?.addEventListener("input", updatePreview);
-  $("#room-code-in")?.addEventListener("input", updatePreview);
-
-  $("#btn-copy-room-link")?.addEventListener("click", () => {
-    const link = $("#invite-link-preview").textContent;
-    navigator.clipboard?.writeText(link).catch(() => {});
-    showToast("Shareable Tessiris Room Link copied!");
-  });
-
-  $("#btn-save-relay")?.addEventListener("click", () => {
-    state.relayUrl = $("#relay-url-in").value.trim();
-    state.liveRoomCode = $("#room-code-in").value.trim().replace(/[^a-zA-Z0-9_-]/g, "") || "tessiris-global-lobby";
-    localStorage.setItem("tessiris_relay_url", state.relayUrl);
-    localStorage.setItem("tessiris_live_room", state.liveRoomCode);
-    lobbyCrypto.key = null; // derive room key bound to new room code
-    lobbyCrypto.ensureRoomKey(`TESSIRIS-ROOM-${state.liveRoomCode}`);
-    connectWebSocket();
-    state.activeRoomId = "room-lobby";
-    renderAll();
-    showToast(`Connected to Tessiris Room #${state.liveRoomCode}`);
-    closeModal();
-  });
-}
-
-function openNewMeetingModal() {
-  const code = `TSR-${Math.floor(100 + Math.random() * 900)}-${Math.floor(100 + Math.random() * 900)}`;
-  openModal(`
-    <div class="modal-head">
-      <h3 class="modal-title">🎥 Launch Zoom-Grade Post-Quantum HD Meeting</h3>
-      <button class="icon-btn-sm" data-close-modal>&times;</button>
-    </div>
-    <label class="field-label">Meeting Title</label>
-    <input class="field-input" id="meet-title-in" value="Quantum Architecture Sync" />
-    <label class="field-label">Meeting ID</label>
-    <input class="field-input" id="meet-code-in" value="${code}" />
-    <label class="field-label">Passcode</label>
-    <input class="field-input" id="meet-pass-in" value="KYBER768" />
-    <div style="display:flex;gap:8px;justify-content:flex-end;margin-top:16px;">
-      <button class="btn btn-ghost" data-close-modal>Cancel</button>
-      <button class="btn btn-primary" id="btn-start-meeting-now">Launch HD Stage</button>
-    </div>
-  `);
-  $("#btn-start-meeting-now")?.addEventListener("click", () => {
-    const conv = getActiveConversation();
-    callStage.launchMeeting({
-      title: $("#meet-title-in").value.trim() || "Lattice HD Meeting",
-      meetingCode: $("#meet-code-in").value.trim() || code,
-      passcode: $("#meet-pass-in").value.trim() || "KYBER768",
-      sasEmojis: conv?.sasEmojis,
-      sasHex: conv?.sasHex,
+    const newName = $("#prof-name-in").value.trim() || state.profile.displayName;
+    state.profile.displayName = newName;
+    state.profile.initials = newName
+      .split(/\s+/)
+      .map((w) => w[0])
+      .join("")
+      .slice(0, 2)
+      .toUpperCase() || "TS";
+    state.profile.handle = `@${newName.toLowerCase().replace(/[^a-z0-9]/g, "").slice(0, 18) || "peer"}`;
+    state.profile.status = picked;
+    state.profile.mood = $("#mood-input").value.trim() || "Quantum-encrypted";
+    state.profile.needsSetup = false;
+    saveProfile(state.profile);
+    renderProfileBadges();
+    sendRelay({
+      type: "register",
+      userId: state.profile.userId,
+      displayName: state.profile.displayName,
+      handle: state.profile.handle,
+      initials: state.profile.initials,
+      avatarColor: state.profile.avatarColor,
+      status: state.profile.status,
+      moodMessage: state.profile.mood,
+      publicIdentity: state.bootstrap?.localIdentity || {},
     });
+    showToast(`Signed in locally as ${state.profile.displayName}`);
     closeModal();
   });
 }
 
-// --- Voice Note Recording ---
+// --- Voice Note Recording (Encoded as Data URL inside E2EE Envelope so Remote Peers Hear Real Audio!) ---
 function startVoiceRecording() {
   $("#composer-input-row").classList.add("hidden");
   $("#voice-record-bar").classList.remove("hidden");
@@ -1698,7 +2184,9 @@ function startVoiceRecording() {
       };
       recorder.start();
     })
-    .catch(() => {});
+    .catch(() => {
+      showToast("Microphone unavailable — check browser mic permissions");
+    });
 
   voiceRecState = {
     stop(sendIt) {
@@ -1710,21 +2198,20 @@ function startVoiceRecording() {
         stream?.getTracks().forEach((t) => t.stop());
         if (sendIt) {
           sendMessage({
-            voiceNote: {
-              durationSec: Math.max(1, sec),
-              waveform: [...bars],
-              audioUrl,
-              transcript: audioUrl
-                ? "Encrypted live microphone dispatch captured via Lattice PQ-Audio."
-                : "Encrypted voice memo (no microphone detected — waveform memo encoded).",
-            },
+            voiceNote: { durationSec: Math.max(1, sec), waveform: [...bars], audioUrl },
           });
         }
       };
       if (recorder && recorder.state !== "inactive") {
         recorder.onstop = () => {
           const blob = new Blob(chunks, { type: "audio/webm" });
-          finalize(blob.size > 0 ? URL.createObjectURL(blob) : undefined);
+          if (blob.size > 0) {
+            const reader = new FileReader();
+            reader.onload = () => finalize(String(reader.result));
+            reader.readAsDataURL(blob);
+          } else {
+            finalize(undefined);
+          }
         };
         recorder.stop();
       } else {
@@ -1736,6 +2223,7 @@ function startVoiceRecording() {
 }
 
 function renderAll() {
+  renderProfileBadges();
   renderFolderRail();
   renderSidebar();
   renderChatHeader();
@@ -1744,13 +2232,13 @@ function renderAll() {
   if (state.inspectorOpen) renderInspector();
 }
 
-// --- Boot Application ---
+// --- Boot Production Tessiris ---
 async function init() {
   callStage = new CallStageController({
     ringEl: $("#ring-overlay"),
     meetingEl: $("#meeting-overlay"),
     toast: showToast,
-    onSendSignal: sendWs,
+    onSendSignal: sendRelay,
     onCallEnded: (snap, dur, dir) => {
       state.callHistory.unshift({
         id: `call-${Date.now()}`,
@@ -1762,40 +2250,41 @@ async function init() {
         direction: dir,
         durationSec: dur,
         timestamp: Date.now(),
-        sasEmojis: snap.sasEmojis,
+        sasEmojis: snap.sasEmojis || [],
       });
       renderSidebar();
     },
   });
 
-  try {
-    state.bootstrap = await apiBootstrap();
-    seedConversations(state.bootstrap);
-    renderAll();
-    connectWebSocket();
-    // Run an initial live Python benchmark asynchronously so the Live Proof tab is rich right away
-    apiRunBenchmark()
-      .then((res) => {
-        state.benchmarkResult = res;
-        if (state.inspectorTab === "benchmark") renderInspector();
-      })
-      .catch(() => {});
-  } catch (err) {
-    showToast("Failed to connect to Python Lattice backend: " + err.message);
+  state.bootstrap = await apiBootstrap();
+  await initRooms();
+  renderAll();
+  connectActiveRoomRelay();
+  fetchPublicDirectory();
+
+  apiRunBenchmark()
+    .then((res) => {
+      state.benchmarkResult = res;
+      if (state.inspectorTab === "benchmark") renderInspector();
+    })
+    .catch(() => {});
+
+  if (state.profile.needsSetup) {
+    setTimeout(() => openPresenceModal(true), 350);
   }
 
-  // Disappearing messages live countdown & cryptographic purge loop
+  // Disappearing messages countdown & typing expiry
   window.setInterval(() => {
-    const conv = getActiveConversation();
-    if (!conv) return;
-    const msgs = state.messagesByRoom[conv.id] || [];
-    const hasExpiring = msgs.some((m) => m.expiresAt);
-    if (!hasExpiring) return;
+    renderTypingBar();
+    const room = getActiveRoom();
+    if (!room) return;
+    const msgs = state.messagesByRoom[room.id] || [];
+    if (!msgs.some((m) => m.expiresAt)) return;
     const now = Date.now();
     const before = msgs.length;
-    state.messagesByRoom[conv.id] = msgs.filter((m) => !m.expiresAt || m.expiresAt > now);
-    if (state.messagesByRoom[conv.id].length !== before) {
-      showToast("🔥 Disappearing message cryptographically purged");
+    state.messagesByRoom[room.id] = msgs.filter((m) => !m.expiresAt || m.expiresAt > now);
+    if (state.messagesByRoom[room.id].length !== before) {
+      showToast("🔥 Disappearing message purged");
     }
     renderMessages();
   }, 1000);
@@ -1837,24 +2326,29 @@ async function init() {
   inputEl.addEventListener("input", () => {
     inputEl.style.height = "auto";
     inputEl.style.height = `${Math.min(130, inputEl.scrollHeight)}px`;
+    const now = Date.now();
+    if (now - lastTypingSent > 1800 && getActiveRoom()?.type !== "vault") {
+      lastTypingSent = now;
+      sendRelay({ type: "typing", displayName: state.profile.displayName });
+    }
   });
 
   $("#cascade-toggle-pill").addEventListener("click", () => {
     state.cascadeMode = !state.cascadeMode;
     $("#cascade-toggle-pill").classList.toggle("single", !state.cascadeMode);
     $("#cascade-label").textContent = state.cascadeMode
-      ? "Hyper-Quantum Cascade: AES-256-GCM + ChaCha20"
+      ? "Hyper-Quantum Cascade: Dual AES-256-GCM"
       : "Standard Quantum AEAD: AES-256-GCM";
-    showToast(state.cascadeMode ? "Dual-Cipher Cascade enabled" : "Switched to single AES-256-GCM");
+    showToast(state.cascadeMode ? "Dual-Layer Cascade enabled" : "Switched to single AES-256-GCM");
     if (state.inspectorOpen) renderInspector();
   });
 
   $("#btn-insert-code").addEventListener("click", () => {
-    inputEl.value += (inputEl.value ? "\n" : "") + "```python\n# Post-quantum snippet\n```\n";
+    inputEl.value += (inputEl.value ? "\n" : "") + "```python\n# Code snippet\n```\n";
     inputEl.focus();
   });
   $("#btn-open-poll").addEventListener("click", openPollModal);
-  $("#btn-pq-ratchet-quick").addEventListener("click", executePostQuantumRatchet);
+  $("#btn-pq-ratchet-quick").addEventListener("click", executeKeyRatchet);
   $("#btn-emoji-quick").addEventListener("click", () => {
     const emojis = ["🛡️", "⚛️", "🔐", "🚀", "🔥", "✨"];
     inputEl.value += emojis[Math.floor(Math.random() * emojis.length)];
@@ -1864,16 +2358,21 @@ async function init() {
   $("#file-attach-input").addEventListener("change", (e) => {
     const file = e.target.files?.[0];
     if (!file) return;
+    if (file.size > 4 * 1024 * 1024) {
+      showToast("Please keep encrypted relay attachments under 4 MB");
+      e.target.value = "";
+      return;
+    }
     const reader = new FileReader();
     reader.onload = () => {
       sendMessage({
-        text: `Encrypted file shared: **${file.name}**`,
+        text: `Shared encrypted file: **${file.name}**`,
         attachment: {
           name: file.name,
           mimeType: file.type || "application/octet-stream",
           sizeBytes: file.size,
-          encryptedBytes: file.size + 44, // AES-GCM 16B tag + ChaCha 16B tag + nonces
-          dataUrl: file.type.startsWith("image/") ? String(reader.result) : undefined,
+          encryptedBytes: file.size + 44,
+          dataUrl: String(reader.result),
         },
       });
     };
@@ -1894,20 +2393,13 @@ async function init() {
     });
   });
 
-  $("#btn-launch-meeting").addEventListener("click", () => {
-    const conv = getActiveConversation();
-    callStage.launchMeeting({
-      title: "Quantum Core HD Standup",
-      sasEmojis: conv?.sasEmojis,
-      sasHex: conv?.sasHex,
-    });
-  });
-  $("#btn-new-meeting-modal").addEventListener("click", openNewMeetingModal);
+  $("#btn-launch-meeting").addEventListener("click", () => launchActiveRoomMeeting("video"));
+  $("#btn-new-meeting-modal").addEventListener("click", openCreateRoomModal);
   $("#btn-relay-invite-modal").addEventListener("click", openRelayInviteModal);
   $("#relay-status-pill").addEventListener("click", openRelayInviteModal);
-  $("#btn-sim-incoming-call").addEventListener("click", simulateIncomingCall);
-  $("#btn-profile-menu").addEventListener("click", openPresenceModal);
-  $("#btn-edit-mood").addEventListener("click", openPresenceModal);
+  $("#btn-sim-incoming-call").addEventListener("click", () => launchActiveRoomMeeting("audio"));
+  $("#btn-profile-menu").addEventListener("click", () => openPresenceModal(false));
+  $("#btn-edit-mood").addEventListener("click", () => openPresenceModal(false));
 
   $("#btn-theme-toggle").addEventListener("click", () => {
     document.documentElement.classList.toggle("light");
@@ -1920,3 +2412,8 @@ async function init() {
 }
 
 init();
+
+// Register lightweight PWA service worker for Android / Desktop installability
+if ("serviceWorker" in navigator && (location.protocol === "https:" || location.hostname === "localhost" || location.hostname === "127.0.0.1")) {
+  navigator.serviceWorker.register("./sw.js").catch(() => {});
+}

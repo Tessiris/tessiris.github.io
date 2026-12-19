@@ -120,13 +120,13 @@ export class CallStageController {
     this.renderRingOverlay();
   }
 
-  async launchMeeting({ title, meetingCode, passcode, sasEmojis, sasHex }) {
+  async launchMeeting({ title, meetingCode, passcode, sasEmojis, sasHex, callType = "meeting", remotePeers = [] }) {
     this.cleanupMedia();
     this.state = {
       mode: "active",
-      callType: "meeting",
-      title: title || "Quantum Core HD Standup",
-      meetingCode: meetingCode || `LTC-${Math.floor(100 + Math.random() * 900)}-${Math.floor(100 + Math.random() * 900)}`,
+      callType,
+      title: title || "Tessiris HD Room",
+      meetingCode: meetingCode || `TSR-${Math.floor(100 + Math.random() * 900)}-${Math.floor(100 + Math.random() * 900)}`,
       passcode: passcode || "KYBER768",
       sasEmojis: sasEmojis || ["🛡️", "⚛️", "🔐", "🚀"],
       sasHex: sasHex || "E4C19B72",
@@ -135,46 +135,7 @@ export class CallStageController {
       participants: [],
     };
 
-    const initialPeers = [
-      {
-        id: "peer-elena",
-        name: "Dr. Elena Vance",
-        initials: "EV",
-        avatarColor: "grad-emerald",
-        role: "PQ Cryptography Lead",
-        isMuted: false,
-        isCameraOff: true,
-        isHandRaised: false,
-        isSpeaking: true,
-        audioLevel: 0.72,
-      },
-      {
-        id: "peer-marcus",
-        name: "Marcus Chen",
-        initials: "MC",
-        avatarColor: "grad-violet",
-        role: "WebRTC Media Architect",
-        isMuted: false,
-        isCameraOff: true,
-        isHandRaised: false,
-        isSpeaking: false,
-        audioLevel: 0.15,
-      },
-      {
-        id: "peer-aria",
-        name: "Aria Sato",
-        initials: "AS",
-        avatarColor: "grad-amber",
-        role: "Zero-Trust Security",
-        isMuted: true,
-        isCameraOff: true,
-        isHandRaised: true,
-        isSpeaking: false,
-        audioLevel: 0.05,
-      },
-    ];
-
-    await this.enterActiveStage(initialPeers);
+    await this.enterActiveStage(remotePeers);
     this.onSendSignal?.({
       type: "meeting_join",
       meetingCode: this.state.meetingCode,

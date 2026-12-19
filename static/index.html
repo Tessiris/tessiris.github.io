@@ -4,7 +4,12 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>TESSIRIS — Post-Quantum Unified Communications | Quasar Labs</title>
+  <meta name="theme-color" content="#05080f" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <link rel="manifest" href="/static/manifest.json" />
   <link rel="icon" type="image/png" href="/static/assets/favicon.png" />
+  <link rel="apple-touch-icon" href="/static/assets/tessiris-logo-192.png" />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&family=Plus+Jakarta+Sans:wght@600;700;800&display=swap" rel="stylesheet" />
@@ -49,13 +54,28 @@
       <div class="sidebar-header">
         <div class="sidebar-title-row">
           <div>
-            <div style="display:flex;align-items:baseline;gap:6px;">
+            <div style="display:flex;align-items:center;gap:7px;">
               <h1 class="brand-title">TESSIRIS</h1>
-              <span class="quasar-tag">QUASAR LABS</span>
+              <a
+                href="https://quasarli.github.io"
+                target="_blank"
+                rel="noreferrer"
+                title="Built by Quasar Labs"
+                style="display:inline-flex;align-items:center;justify-content:center;width:19px;height:19px;border-radius:6px;background:rgba(56,232,255,0.1);border:1px solid rgba(56,232,255,0.26);color:#38e8ff;text-decoration:none;transition:transform 0.25s ease;"
+                onmouseover="this.style.transform='rotate(180deg) scale(1.08)'"
+                onmouseout="this.style.transform='none'"
+              >
+                <!-- Quasar Labs Spinning Top Emblem -->
+                <svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                  <line x1="12" y1="2.5" x2="12" y2="6.5" />
+                  <ellipse cx="12" cy="9.5" rx="8.5" ry="3" fill="rgba(56,232,255,0.18)" />
+                  <path d="M5 10.5 L12 21.5 L19 10.5" />
+                </svg>
+              </a>
             </div>
-            <div class="relay-pill clickable" id="relay-status-pill" title="Configure Zero-Retention Cloud Relay or Copy Shareable Room Link">
+            <div class="relay-pill clickable" id="relay-status-pill" title="Room Invite Link & Relay Settings">
               <span class="status-pulse"></span>
-              <span id="relay-status-text">Connecting Relay...</span>
+              <span id="relay-status-text">Connecting...</span>
             </div>
           </div>
           <div class="header-actions-mini">
@@ -89,6 +109,9 @@
 
     <!-- Main Workspace Pane: Unified Chat Canvas -->
     <main class="chat-pane lattice-grid-bg" id="chat-pane">
+      <!-- Full-Pane Encrypted Rooms Directory Hub (Public, Passworded & Private Rooms) -->
+      <section class="rooms-hub-overlay hidden lattice-grid-bg" id="rooms-hub-overlay"></section>
+
       <header class="chat-header glass-panel" id="chat-header"></header>
       <div class="pinned-banner hidden" id="pinned-banner"></div>
       <div class="inchat-search hidden" id="inchat-search-bar">

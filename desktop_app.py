@@ -7,11 +7,17 @@ Packaged via PyInstaller into `dist/Tessiris/Tessiris.exe` with Logo #1 `.ico`.
 from __future__ import annotations
 
 import asyncio
+import os
 import socket
 import sys
 import threading
 import time
 import urllib.request
+
+# Wine compatibility on Linux: Chromium's Windows sandbox layer requires disabling under Wine
+if any(k in os.environ for k in ("WINEPREFIX", "WINELOADERNOEXEC", "WINEDLLOVERRIDES")):
+    os.environ.setdefault("QTWEBENGINE_DISABLE_SANDBOX", "1")
+    os.environ.setdefault("QTWEBENGINE_CHROMIUM_FLAGS", "--no-sandbox --disable-gpu-sandbox")
 
 from aiohttp import web
 from PySide6.QtCore import QUrl
