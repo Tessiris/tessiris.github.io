@@ -82,6 +82,37 @@ async function hkdfDerive(ikmBytes, saltStr, infoStr, byteLen) {
   return new Uint8Array(bits);
 }
 
+/**
+ * Ephemeral Per-Session ECDH P-384 Identity for True 1-on-1 Pairwise Encrypted DMs.
+ * Both peers derive the exact same 256-bit shared secret locally without ever sending
+ * private keys or shared secrets over the relay.
+ */
+export class DmIdentity {
+  constructor() {
+    this.keyPair = null;
+    this.publicKeyB64 = "";
+  }
+
+  async init() {
+    if (this.keyPair) return this;
+    this.keyPair = await crypto.subtle.generateKey({ name: "ECDH", namedCurve: "P-384" }, true, ["deriveBits"]);
+    const rawPub = new Uint8Array(await crypto.subtle.exportKey("raw", this.keyPair.publicKey));
+    this.publicKeyB64 = toB64(rawPub);
+    return this;
+  }
+
+  async derivePairwiseSecretB64Url(peerPublicKeyB64, pairId) {
+    if (!this.keyPair) await this.init();
+    const peerRaw = fromB64(peerPublicKeyB64);
+    const peerKey = await crypto.subtle.importKey("raw", peerRaw, { name: "ECDH", namedCurve: "P-384" }, false, []);
+    const sharedBits = new Uint8Array(
+      await crypto.subtle.deriveBits({ name: "ECDH", public: peerKey }, this.keyPair.privateKey, 384)
+    );
+    const derived = await hkdfDerive(sharedBits, `TESSIRIS-DM-V2:${pairId}`, "PAIRWISE-DM-SECRET", 32);
+    return toB64Url(derived);
+  }
+}
+
 export class RoomQuantumCipher {
   constructor(roomId, secretB64Url) {
     this.roomId = roomId;

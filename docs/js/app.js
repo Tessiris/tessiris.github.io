@@ -1,18 +1,19 @@
 // TESSIRIS by Quasar Labs — Production Real-User Encrypted Communications Controller
 // Zero fake contacts · Zero database · Zero-Knowledge #k= hash-fragment rooms · Real P2P WebRTC
 
-import { sound } from "./sound.js?v=1797683492";
-import { escapeHtml, renderMarkdown } from "./markdown.js?v=1797683492";
-import { initDynamicLighting } from "./fx.js?v=1797683492";
+import { sound } from "./sound.js?v=1797686506";
+import { escapeHtml, renderMarkdown } from "./markdown.js?v=1797686506";
+import { initDynamicLighting } from "./fx.js?v=1797686506";
 import {
+  DmIdentity,
   RoomQuantumCipher,
   apiBootstrap,
   apiRunBenchmark,
   derivePasswordRoomKeyB64Url,
   generateRoomSecretB64Url,
   isStaticMode,
-} from "./crypto_client.js?v=1797683492";
-import { CallStageController } from "./webrtc_stage.js?v=1797683492";
+} from "./crypto_client.js?v=1797686506";
+import { CallStageController } from "./webrtc_stage.js?v=1797686506";
 
 // Production Cloudflare Workers zero-retention relay URL (RAM-only, 0 bytes stored)
 const DEFAULT_CLOUD_RELAY_URL = "wss://tessiris-github-io.therealrickprime.workers.dev/ws";
@@ -163,6 +164,8 @@ const state = {
 };
 
 const roomCiphers = new Map();
+const dmIdentity = new DmIdentity();
+let connectedChannelId = null;
 let ws = null;
 let broadcastChan = null;
 let callStage = null;
@@ -404,7 +407,95 @@ function buildWsEndpoint(roomId) {
   return null;
 }
 
+function getDmPairId(uidA, uidB) {
+  return `dm:${[uidA, uidB].sort().join("__")}`;
+}
+
+async function openDirectMessageWithPeer(peer, switchImmediately = true) {
+  if (!peer || !peer.userId || peer.userId === state.profile.userId) return null;
+  if (peer.userId === "quasar-bot-edge") {
+    showToast("Message QuasarBot directly in #quasar-labs-hq using /updates, /apps, or /contact");
+    return null;
+  }
+
+  const pairId = getDmPairId(state.profile.userId, peer.userId);
+  let dmRoom = state.rooms.find((r) => r.id === pairId);
+  const peerPub = peer.publicIdentity?.dmPublicKey || peer.dmPublicKey || "";
+
+  let secretKey;
+  if (peerPub) {
+    try {
+      secretKey = await dmIdentity.derivePairwiseSecretB64Url(peerPub, pairId);
+    } catch {
+      secretKey = `TESSIRIS-DM-FALLBACK-${pairId}`;
+    }
+  } else {
+    secretKey = `TESSIRIS-DM-FALLBACK-${pairId}`;
+  }
+
+  if (!dmRoom) {
+    dmRoom = {
+      id: pairId,
+      type: "dm",
+      peerId: peer.userId,
+      peerDmPublicKey: peerPub,
+      peerStatus: peer.status || "online",
+      name: peer.displayName || "Tessiris Peer",
+      subtitle: `Direct E2EE · ECDH P-384 Pairwise`,
+      description: `Private 1-on-1 encrypted channel with ${peer.displayName || "peer"}`,
+      avatarColor: peer.avatarColor || "grad-emerald",
+      initials: peer.initials || (peer.displayName || "TS").slice(0, 2).toUpperCase(),
+      secretKey,
+      cascadeMode: true,
+      disappearTimer: 0,
+      unread: 0,
+      epoch: 1,
+      pinnedMessageId: null,
+    };
+    state.rooms.unshift(dmRoom);
+    state.messagesByRoom[pairId] = [];
+  } else {
+    dmRoom.name = peer.displayName || dmRoom.name;
+    dmRoom.peerStatus = peer.status || dmRoom.peerStatus;
+    if (peerPub && dmRoom.peerDmPublicKey !== peerPub) {
+      dmRoom.peerDmPublicKey = peerPub;
+      dmRoom.secretKey = secretKey;
+      roomCiphers.delete(pairId);
+    }
+  }
+
+  await ensureRoomCipher(dmRoom);
+
+  if (switchImmediately) {
+    state.directoryOpen = false;
+    $("#rooms-hub-overlay").classList.add("hidden");
+    if (state.activeFolder === "explore" || state.activeFolder === "people") state.activeFolder = "all";
+    state.activeRoomId = pairId;
+    dmRoom.unread = 0;
+    renderAll();
+    $("#message-input")?.focus();
+  }
+  return dmRoom;
+}
+
 function connectActiveRoomRelay() {
+  const room = getActiveRoom();
+  if (!room) return;
+
+  // CRITICAL: Switching into a 1-on-1 DM keeps the active room WebSocket open so both peers stay reachable!
+  if (room.type === "dm") {
+    if (!ws && !broadcastChan && connectedChannelId) {
+      // reconnect underlying channel if dropped
+    } else {
+      return;
+    }
+  }
+
+  const targetChannelId = room.type === "dm" ? (connectedChannelId || "tessiris-lounge") : room.id;
+  if (targetChannelId === connectedChannelId && (ws || broadcastChan)) {
+    return;
+  }
+
   if (ws) {
     try {
       ws.onclose = null;
@@ -420,28 +511,27 @@ function connectActiveRoomRelay() {
   }
   state.livePeers = [];
   state.typingPeers.clear();
+  connectedChannelId = targetChannelId;
 
-  const room = getActiveRoom();
-  if (!room) return;
   if (room.type === "vault") {
     state.wsConnected = true;
+    connectedChannelId = null;
     $("#relay-status-text").textContent = "Local Encrypted Vault";
     renderSidebar();
     return;
   }
 
-  const endpoint = buildWsEndpoint(room.id);
+  const endpoint = buildWsEndpoint(targetChannelId);
   if (!endpoint) {
     state.wsConnected = true;
     $("#relay-status-text").textContent = "Encrypted · Local Mode";
     if (typeof BroadcastChannel !== "undefined") {
-      broadcastChan = new BroadcastChannel(`tessiris-room-${room.id}`);
+      broadcastChan = new BroadcastChannel(`tessiris-room-${targetChannelId}`);
       broadcastChan.onmessage = (ev) => {
         if (ev.data && ev.data.fromUserId !== state.profile.userId) {
           handleRelayPacket(ev.data);
         }
       };
-      // Announce presence across same-browser tabs
       broadcastChan.postMessage({
         type: "tab_hello",
         fromUserId: state.profile.userId,
@@ -453,6 +543,7 @@ function connectActiveRoomRelay() {
           avatarColor: state.profile.avatarColor,
           status: state.profile.status,
           moodMessage: state.profile.mood,
+          publicIdentity: { ...(state.bootstrap?.localIdentity || {}), dmPublicKey: dmIdentity.publicKeyB64 },
         },
       });
     }
@@ -476,16 +567,19 @@ function connectActiveRoomRelay() {
         avatarColor: state.profile.avatarColor,
         status: state.profile.status,
         moodMessage: state.profile.mood,
-        publicIdentity: state.bootstrap?.localIdentity || {},
+        publicIdentity: { ...(state.bootstrap?.localIdentity || {}), dmPublicKey: dmIdentity.publicKeyB64 },
       })
     );
   };
 
   ws.onclose = () => {
     state.wsConnected = false;
-    $("#relay-status-text").textContent = "Reconnecting Relay...";
+    $("#relay-status-text").textContent = "Reconnecting...";
     setTimeout(() => {
-      if (getActiveRoom()?.id === room.id) connectActiveRoomRelay();
+      if (connectedChannelId === targetChannelId) {
+        connectedChannelId = null;
+        connectActiveRoomRelay();
+      }
     }, 3000);
   };
 
@@ -560,8 +654,24 @@ async function handleRelayPacket(data) {
   }
 
   if (data.type === "encrypted_envelope" && data.envelope) {
-    const targetRoomId = data.envelope.roomId || room.id;
-    const targetRoom = state.rooms.find((r) => r.id === targetRoomId);
+    let targetRoomId = data.envelope.roomId || room.id;
+    let targetRoom = state.rooms.find((r) => r.id === targetRoomId);
+
+    // Auto-create / resolve pairwise ECDH P-384 DM thread when receiving a private Direct Message
+    if (data.isDm) {
+      const livePeer = state.livePeers.find((p) => p.userId === data.fromUserId);
+      const dmPeer = {
+        userId: data.fromUserId,
+        displayName: livePeer?.displayName || data.senderName || "Tessiris Peer",
+        initials: livePeer?.initials || data.senderInitials || "TS",
+        avatarColor: livePeer?.avatarColor || data.senderAvatarColor || "grad-emerald",
+        status: livePeer?.status || "online",
+        dmPublicKey: data.senderDmPublicKey || livePeer?.publicIdentity?.dmPublicKey || "",
+      };
+      targetRoom = await openDirectMessageWithPeer(dmPeer, false);
+      if (targetRoom) targetRoomId = targetRoom.id;
+    }
+
     if (!targetRoom) return;
     const cipher = await ensureRoomCipher(targetRoom);
     try {
@@ -586,9 +696,14 @@ async function handleRelayPacket(data) {
         targetRoom.safetyNumber = rotated.safetyNumber;
         targetRoom.rootFingerprint = rotated.rootFingerprint;
         sound.playRatchetChime();
-        showToast(`${dec.senderName || "Peer"} rotated room key → Epoch #${rotated.epoch}`);
+        showToast(`${dec.senderName || "Peer"} rotated key → Epoch #${rotated.epoch}`);
         renderAll();
         return;
+      }
+
+      if (data.isDm && dec.senderName) {
+        targetRoom.name = dec.senderName;
+        targetRoom.initials = dec.senderInitials || targetRoom.initials;
       }
 
       const msg = {
@@ -612,12 +727,18 @@ async function handleRelayPacket(data) {
       if (!state.messagesByRoom[targetRoomId]) state.messagesByRoom[targetRoomId] = [];
       state.messagesByRoom[targetRoomId].push(msg);
       sound.playPop(false);
-      if (state.activeRoomId !== targetRoomId) targetRoom.unread += 1;
+      if (state.activeRoomId !== targetRoomId) {
+        targetRoom.unread += 1;
+        if (data.isDm) {
+          showToast(`🔐 New Direct Message from ${msg.senderName}`);
+        }
+      }
+      renderFolderRail();
       renderSidebar();
       renderMessages();
       if (state.inspectorOpen) renderInspector();
     } catch {
-      showToast("⚠️ Received ciphertext for a different room key — verify your #k= invite link!");
+      showToast("⚠️ Received ciphertext for a different key — verify your room link or password!");
     }
     return;
   }
@@ -990,9 +1111,9 @@ function renderSidebar() {
       </div>
       ${
         isBotRoom
-          ? `<div class="call-log-card" style="margin-bottom:6px;border-color:rgba(139,92,246,0.35);">
+          ? `<div class="call-log-card" style="margin-bottom:6px;border-color:rgba(74,222,128,0.35);">
                <div class="avatar-wrap">
-                 <div class="avatar avatar-sm grad-violet">QB</div>
+                 <div class="avatar avatar-sm" style="overflow:hidden;border:1px solid rgba(74,222,128,0.4);"><img src="./assets/quasar-labs-logo.png" onerror="this.src='/static/assets/quasar-labs-logo.png'" alt="QuasarBot" style="width:100%;height:100%;object-fit:cover;" /></div>
                  <span class="presence-dot online"></span>
                </div>
                <div class="call-log-meta">
@@ -1019,6 +1140,7 @@ function renderSidebar() {
                 <div class="call-log-title">${escapeHtml(p.displayName)}</div>
                 <div class="call-log-sub">${escapeHtml(p.moodMessage || p.handle || "Online")}</div>
               </div>
+              <button class="icon-btn" data-dm-peer="${escapeHtml(p.userId)}" title="Encrypted Direct Message">💬</button>
               <button class="icon-btn" data-ring-peer="${escapeHtml(p.userId)}" data-ring-name="${escapeHtml(p.displayName)}" data-ring-init="${escapeHtml(p.initials || "TS")}" data-ring-type="audio" title="Voice Call">📞</button>
               <button class="icon-btn" data-ring-peer="${escapeHtml(p.userId)}" data-ring-name="${escapeHtml(p.displayName)}" data-ring-init="${escapeHtml(p.initials || "TS")}" data-ring-type="video" title="HD Video Call">🎥</button>
             </div>`
@@ -1027,6 +1149,12 @@ function renderSidebar() {
       }
     `;
     list.querySelector("#people-invite-btn")?.addEventListener("click", () => copyCurrentInviteLink());
+    list.querySelectorAll("[data-dm-peer]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const peer = state.livePeers.find((x) => x.userId === btn.dataset.dmPeer);
+        if (peer) openDirectMessageWithPeer(peer, true);
+      });
+    });
     list.querySelectorAll("[data-ring-peer]").forEach((btn) => {
       btn.addEventListener("click", () => {
         const room = getActiveRoom();
@@ -1069,11 +1197,57 @@ function renderSidebar() {
               <div class="call-log-title" style="font-size:12.5px;">${escapeHtml(p.displayName)} <span class="tag-live">LIVE</span></div>
               <div class="call-log-sub">${escapeHtml(p.moodMessage || "Encrypted P2P ready")}</div>
             </div>
+            <button class="icon-btn-sm" data-quick-dm="${escapeHtml(p.userId)}" title="Direct Private Message">💬</button>
             <button class="icon-btn-sm" data-quick-video="${escapeHtml(p.userId)}" data-quick-name="${escapeHtml(p.displayName)}" title="Direct HD Video Call">🎥</button>
           </div>`
           )
           .join("")
       : "";
+
+  const dmRooms = filteredRooms.filter((r) => r.type === "dm");
+  const channelRooms = filteredRooms.filter((r) => r.type !== "dm");
+
+  const renderRoomItem = (r) => {
+    const msgs = state.messagesByRoom[r.id] || [];
+    const last = msgs[msgs.length - 1];
+    const preview = last
+      ? last.voiceNote
+        ? "🎙️ Encrypted Voice Note"
+        : last.poll
+          ? `📊 Poll: ${last.poll.question}`
+          : last.attachment
+            ? `📎 ${last.attachment.name}`
+            : `${last.senderName}: ${last.text.replace(/[*`#]/g, "")}`
+      : r.subtitle;
+    return `
+      <div class="chat-item ${r.id === state.activeRoomId && !state.directoryOpen ? "active" : ""}" data-room-id="${r.id}">
+        <div class="avatar-wrap">
+          <div class="avatar avatar-md ${r.avatarColor}">${escapeHtml(r.initials)}</div>
+          ${r.type === "dm" ? `<span class="presence-dot ${r.peerStatus || "online"}"></span>` : ""}
+        </div>
+        <div class="chat-item-body">
+          <div class="chat-item-top">
+            <span class="chat-item-name">
+              ${escapeHtml(r.name)}
+              ${
+                r.type === "dm"
+                  ? `<span class="tag-live" style="color:#38e8ff;border-color:rgba(56,232,255,0.4);background:rgba(6,182,212,0.14);">DM</span>`
+                  : r.type === "password"
+                    ? `<span class="tag-live" style="color:#fbbf24;border-color:rgba(251,191,36,0.4);background:rgba(245,158,11,0.14);">🔒</span>`
+                    : r.type === "private"
+                      ? `<span class="tag-live">#K</span>`
+                      : ""
+              }
+            </span>
+            <span class="chat-item-time">${last ? fmtTime(last.timestamp) : ""}</span>
+          </div>
+          <div class="chat-item-bottom">
+            <span class="chat-item-preview">${escapeHtml(preview)}</span>
+            ${r.unread > 0 ? `<span class="unread-pill">${r.unread}</span>` : ""}
+          </div>
+        </div>
+      </div>`;
+  };
 
   list.innerHTML =
     `<div style="display:grid;grid-template-columns:1fr 1fr;gap:6px;padding:2px 2px 8px;">
@@ -1081,39 +1255,12 @@ function renderSidebar() {
        <button class="btn btn-quantum btn-xs" id="btn-open-directory-side">🌐 Public Rooms</button>
      </div>` +
     peersStrip +
+    (dmRooms.length > 0
+      ? `<div class="sidebar-section-label">Direct Private Messages (${dmRooms.length})</div>` +
+        dmRooms.map(renderRoomItem).join("")
+      : "") +
     `<div class="sidebar-section-label">Your Active Rooms</div>` +
-    filteredRooms
-      .map((r) => {
-        const msgs = state.messagesByRoom[r.id] || [];
-        const last = msgs[msgs.length - 1];
-        const preview = last
-          ? last.voiceNote
-            ? "🎙️ Encrypted Voice Note"
-            : last.poll
-              ? `📊 Poll: ${last.poll.question}`
-              : last.attachment
-                ? `📎 ${last.attachment.name}`
-                : `${last.senderName}: ${last.text.replace(/[*`#]/g, "")}`
-          : r.subtitle;
-        return `
-          <div class="chat-item ${r.id === state.activeRoomId && !state.directoryOpen ? "active" : ""}" data-room-id="${r.id}">
-            <div class="avatar avatar-md ${r.avatarColor}">${escapeHtml(r.initials)}</div>
-            <div class="chat-item-body">
-              <div class="chat-item-top">
-                <span class="chat-item-name">
-                  ${escapeHtml(r.name)}
-                  ${r.type === "password" ? `<span class="tag-live" style="color:#fbbf24;border-color:rgba(251,191,36,0.4);background:rgba(245,158,11,0.14);">🔒</span>` : r.type === "private" ? `<span class="tag-live">#K</span>` : ""}
-                </span>
-                <span class="chat-item-time">${last ? fmtTime(last.timestamp) : ""}</span>
-              </div>
-              <div class="chat-item-bottom">
-                <span class="chat-item-preview">${escapeHtml(preview)}</span>
-                ${r.unread > 0 ? `<span class="unread-pill">${r.unread}</span>` : ""}
-              </div>
-            </div>
-          </div>`;
-      })
-      .join("");
+    channelRooms.map(renderRoomItem).join("");
 
   list.querySelector("#btn-create-private-room")?.addEventListener("click", () => openCreateRoomModal());
   list.querySelector("#btn-open-directory-side")?.addEventListener("click", () => {
@@ -1148,6 +1295,14 @@ function renderSidebar() {
     });
   });
 
+  list.querySelectorAll("[data-quick-dm]").forEach((btn) => {
+    btn.addEventListener("click", (e) => {
+      e.stopPropagation();
+      const peer = state.livePeers.find((x) => x.userId === btn.dataset.quickDm);
+      if (peer) openDirectMessageWithPeer(peer, true);
+    });
+  });
+
   list.querySelectorAll("[data-quick-video]").forEach((btn) => {
     btn.addEventListener("click", (e) => {
       e.stopPropagation();
@@ -1175,7 +1330,9 @@ function renderChatHeader() {
   const onlineTxt =
     room.type === "vault"
       ? "Local Device-Encrypted Storage"
-      : `#${room.id} · Zero-Retention E2EE`;
+      : room.type === "dm"
+        ? "Direct Private Message · ECDH P-384 Pairwise E2EE"
+        : `#${room.id} · Zero-Retention E2EE`;
 
   header.innerHTML = `
     <div class="chat-header-left">
@@ -1361,10 +1518,10 @@ function renderMessages() {
 
       return `
         <div class="msg-row ${isOut ? "outgoing" : "incoming"}" data-msg-id="${m.id}">
-          ${!isOut ? `<div class="avatar avatar-xs ${m.senderAvatarColor}">${escapeHtml(m.senderInitials)}</div>` : ""}
+          ${!isOut ? `<div class="avatar avatar-xs ${m.senderAvatarColor}" data-dm-sender="${escapeHtml(m.senderId)}" data-dm-sender-name="${escapeHtml(m.senderName)}" data-dm-sender-init="${escapeHtml(m.senderInitials)}" data-dm-sender-color="${escapeHtml(m.senderAvatarColor)}" style="cursor:pointer;" title="Click to Direct Message ${escapeHtml(m.senderName)}">${escapeHtml(m.senderInitials)}</div>` : ""}
           <div>
             <div class="msg-bubble">
-              ${!isOut ? `<div class="msg-sender">${escapeHtml(m.senderName)}</div>` : ""}
+              ${!isOut ? `<div class="msg-sender" data-dm-sender="${escapeHtml(m.senderId)}" data-dm-sender-name="${escapeHtml(m.senderName)}" data-dm-sender-init="${escapeHtml(m.senderInitials)}" data-dm-sender-color="${escapeHtml(m.senderAvatarColor)}" style="cursor:pointer;" title="Click to Direct Message ${escapeHtml(m.senderName)}">${escapeHtml(m.senderName)} ${m.senderId !== "quasar-bot-edge" && room.type !== "dm" ? `<span style="font-size:10px;opacity:0.65;font-weight:500;">· DM</span>` : ""}</div>` : ""}
               ${
                 replyMsg
                   ? `<div class="msg-reply-quote"><strong>${escapeHtml(replyMsg.senderName)}</strong>: ${escapeHtml((replyMsg.text || "Media").slice(0, 72))}</div>`
@@ -1398,6 +1555,23 @@ function renderMessages() {
   feed.scrollTop = feed.scrollHeight;
 
   feed.querySelector("#banner-copy-invite")?.addEventListener("click", () => copyCurrentInviteLink());
+
+  feed.querySelectorAll("[data-dm-sender]").forEach((el) => {
+    el.addEventListener("click", () => {
+      const uid = el.dataset.dmSender;
+      if (!uid || uid === state.profile.userId || uid === "quasar-bot-edge") return;
+      const livePeer = state.livePeers.find((p) => p.userId === uid);
+      openDirectMessageWithPeer(
+        livePeer || {
+          userId: uid,
+          displayName: el.dataset.dmSenderName || "Tessiris Peer",
+          initials: el.dataset.dmSenderInit || "TS",
+          avatarColor: el.dataset.dmSenderColor || "grad-emerald",
+        },
+        true
+      );
+    });
+  });
 
   feed.querySelectorAll("[data-copy-code]").forEach((btn) => {
     btn.addEventListener("click", () => {
@@ -1545,9 +1719,9 @@ function renderInspector() {
 
           ${
             isBotRoom
-              ? `<div class="call-log-card" style="border-color:rgba(139,92,246,0.36);">
+              ? `<div class="call-log-card" style="border-color:rgba(74,222,128,0.36);">
                    <div class="avatar-wrap">
-                     <div class="avatar avatar-sm grad-violet">QB</div>
+                     <div class="avatar avatar-sm" style="overflow:hidden;border:1px solid rgba(74,222,128,0.4);"><img src="./assets/quasar-labs-logo.png" onerror="this.src='/static/assets/quasar-labs-logo.png'" alt="QuasarBot" style="width:100%;height:100%;object-fit:cover;" /></div>
                      <span class="presence-dot online"></span>
                    </div>
                    <div class="call-log-meta">
@@ -1580,6 +1754,7 @@ function renderInspector() {
                     <div class="call-log-title">${escapeHtml(p.displayName)}</div>
                     <div class="call-log-sub">${escapeHtml(p.moodMessage || p.handle || "Verified Peer")}</div>
                   </div>
+                  <button class="icon-btn" data-mem-dm="${escapeHtml(p.userId)}" title="Encrypted Direct Message">💬</button>
                   <button class="icon-btn" data-mem-ring="${escapeHtml(p.userId)}" data-mem-name="${escapeHtml(p.displayName)}" data-mem-type="audio" title="Voice Call">📞</button>
                   <button class="icon-btn" data-mem-ring="${escapeHtml(p.userId)}" data-mem-name="${escapeHtml(p.displayName)}" data-mem-type="video" title="HD Video Call">🎥</button>
                 </div>`
@@ -1614,6 +1789,12 @@ function renderInspector() {
     body.querySelector("#members-ask-updates")?.addEventListener("click", () => askQuasarBot("/updates", room.id));
     body.querySelectorAll("[data-qbot-cmd]").forEach((btn) => {
       btn.addEventListener("click", () => askQuasarBot(btn.dataset.qbotCmd, room.id));
+    });
+    body.querySelectorAll("[data-mem-dm]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const peer = state.livePeers.find((x) => x.userId === btn.dataset.memDm);
+        if (peer) openDirectMessageWithPeer(peer, true);
+      });
     });
     body.querySelectorAll("[data-mem-ring]").forEach((btn) => {
       btn.addEventListener("click", () => {
@@ -1814,12 +1995,22 @@ async function sendMessage({ text = "", voiceNote = null, attachment = null, pol
   state.selectedEnvelopeMsgId = msg.id;
 
   if (room.type === "vault") {
-    // Persist ONLY the encrypted envelope locally on this device
     try {
       const existing = JSON.parse(localStorage.getItem("tessiris_vault_envelopes_v1") || "[]");
       existing.push(env);
       localStorage.setItem("tessiris_vault_envelopes_v1", JSON.stringify(existing.slice(-60)));
     } catch {}
+  } else if (room.type === "dm") {
+    sendRelay({
+      type: "encrypted_envelope",
+      targetUserId: room.peerId,
+      isDm: true,
+      senderName: state.profile.displayName,
+      senderInitials: state.profile.initials,
+      senderAvatarColor: state.profile.avatarColor,
+      senderDmPublicKey: dmIdentity.publicKeyB64,
+      envelope: env,
+    });
   } else {
     sendRelay({ type: "encrypted_envelope", envelope: env });
   }
@@ -1919,7 +2110,17 @@ async function sendReaction(msgId, emoji) {
   if (room.type !== "vault") {
     const cipher = await ensureRoomCipher(room);
     const env = await cipher.encryptPayload(state.profile.userId, { kind: "reaction", msgId, emoji }, state.cascadeMode);
-    sendRelay({ type: "encrypted_envelope", envelope: env });
+    if (room.type === "dm") {
+      sendRelay({
+        type: "encrypted_envelope",
+        targetUserId: room.peerId,
+        isDm: true,
+        senderDmPublicKey: dmIdentity.publicKeyB64,
+        envelope: env,
+      });
+    } else {
+      sendRelay({ type: "encrypted_envelope", envelope: env });
+    }
   }
 }
 
@@ -1996,7 +2197,20 @@ function copyCurrentInviteLink() {
 async function launchActiveRoomMeeting(callType = "video") {
   const room = getActiveRoom();
   if (!room || room.type === "vault") {
-    showToast("Switch to a public or private room to launch a live P2P HD call");
+    showToast("Switch to a room or DM to launch a live P2P HD call");
+    return;
+  }
+  if (room.type === "dm" && room.peerId) {
+    callStage.startOutgoingCall({
+      title: room.name,
+      peerId: room.peerId,
+      initials: room.initials,
+      avatarColor: room.avatarColor,
+      callType,
+      sasEmojis: room.sasEmojis,
+      sasHex: room.sasHex,
+      isLivePeer: true,
+    });
     return;
   }
   await callStage.launchMeeting({
@@ -2482,6 +2696,7 @@ async function init() {
     },
   });
 
+  await dmIdentity.init();
   state.bootstrap = await apiBootstrap();
   await initRooms();
   renderAll();

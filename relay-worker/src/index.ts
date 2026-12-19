@@ -79,9 +79,8 @@ async function fetchQuasarUpdates(): Promise<UpdateFeedItem[]> {
   }
 
   const repos = [
-    { label: "Tessiris Web & Relay", slug: "Tessiris/tessiris.github.io" },
-    { label: "Quasar Encrypted Backup", slug: "TheRealRickPrime/Quasar" },
-    { label: "Cuspr", slug: "TheRealRickPrime/Cuspr" },
+    { label: "Tessiris Platform", slug: "Tessiris/tessiris.github.io", publicUrl: "https://tessiris.github.io" },
+    { label: "Quasar Labs Portal", slug: "quasarli/quasarli.github.io", publicUrl: "https://quasarli.github.io" },
   ];
 
   const items: UpdateFeedItem[] = [];
@@ -107,7 +106,7 @@ async function fetchQuasarUpdates(): Promise<UpdateFeedItem[]> {
             repo: r.label,
             title: firstLine,
             date,
-            url: latest.html_url || `https://github.com/${r.slug}`,
+            url: r.publicUrl,
           });
         }
       }
@@ -119,9 +118,9 @@ async function fetchQuasarUpdates(): Promise<UpdateFeedItem[]> {
   if (items.length === 0) {
     items.push({
       repo: "Tessiris v1.0",
-      title: "Live Zero-Retention Relay, Encrypted Public/Passworded Rooms & P2P HD Calling",
+      title: "Live Zero-Retention Relay, Encrypted Public & Passworded Rooms, and P2P HD Calling",
       date: new Date().toISOString().slice(0, 10),
-      url: "https://github.com/Tessiris/tessiris.github.io",
+      url: "https://tessiris.github.io",
     });
   }
 
@@ -135,36 +134,35 @@ async function buildQuasarBotReply(queryRaw: string): Promise<string> {
   if (q.startsWith("/updates") || q.includes("update") || q.includes("release") || q.includes("news") || q.includes("changelog")) {
     const items = await fetchQuasarUpdates();
     const lines = items.map((it) => `• **${it.repo}** (\`${it.date}\`): ${it.title} — ${it.url}`).join("\n");
-    return `**📡 Latest Quasar Labs & Tessiris Releases (Live from Edge)**\n\n${lines}\n\nVisit https://quasarli.github.io for the full Quasar Labs portal!`;
+    return `**📡 Latest Quasar Labs & Tessiris Updates**\n\n${lines}\n\nExplore all official releases at https://quasarli.github.io`;
   }
 
   if (q.startsWith("/apps") || q.includes("quasar") || q.includes("app") || q.includes("download") || q.includes("desktop") || q.includes("android")) {
     return (
-      "**🚀 Quasar Labs Ecosystem**\n\n" +
-      "• **Tessiris** — Zero-retention post-quantum encrypted chat, voice & HD P2P video (`https://tessiris.github.io` · Installable Android PWA · Standalone `Tessiris.exe` Desktop)\n" +
-      "• **Quasar** — Encrypted Android phone backup with multi-cloud support (`https://github.com/TheRealRickPrime/Quasar`)\n" +
-      "• **Cuspr** — Precision real-time astrological charting & analysis (`https://github.com/TheRealRickPrime/Cuspr`)\n" +
-      "• **Portal**: https://quasarli.github.io"
+      "**🚀 Quasar Labs Applications**\n\n" +
+      "• **Tessiris** — Zero-retention post-quantum encrypted chat, voice notes & HD P2P video (`https://tessiris.github.io` · Installable Android App · Standalone Desktop App)\n" +
+      "• **Quasar Backup** — Encrypted Android device backup with multi-cloud resilience\n" +
+      "• **Cuspr** — High-precision real-time charting & analytical engine\n" +
+      "• **Official Quasar Labs Hub**: https://quasarli.github.io"
     );
   }
 
   if (q.startsWith("/privacy") || q.includes("encrypt") || q.includes("quantum") || q.includes("log") || q.includes("security") || q.includes("subpoena")) {
     return (
       "**🛡️ Tessiris Zero-Retention & Post-Quantum Architecture**\n\n" +
-      "• **0 Bytes Stored**: Our Cloudflare relay holds zero databases, zero SQL writes, and zero message logs — strictly RAM-only WebSocket routing.\n" +
+      "• **0 Bytes Stored**: Our edge relay holds zero databases, zero SQL writes, and zero message logs — strictly RAM-only WebSocket routing.\n" +
       "• **#k= Fragment Keys**: Private room 256-bit keys live strictly in the browser `#hash` fragment (never transmitted in HTTP requests).\n" +
-      "• **Passworded Rooms**: Passphrases are stretched locally via **PBKDF2-HMAC-SHA384 (120,000 rounds)** and never touch the relay.\n" +
-      "• **Dual-Layer Cipher**: Independent **AES-256-GCM Dual-Cascade** (+ **NIST FIPS 203 ML-KEM-768** on Desktop/Python engine)."
+      "• **Passworded Rooms**: Passphrases are stretched locally via **PBKDF2-HMAC-SHA384 (120,000 rounds)** and never touch any server.\n" +
+      "• **Dual-Layer Cipher**: Independent **AES-256-GCM Dual-Cascade** (+ **NIST FIPS 203 ML-KEM-768** on Desktop)."
     );
   }
 
   if (q.startsWith("/contact") || q.includes("contact") || q.includes("inquir") || q.includes("support") || q.includes("bug") || q.includes("partner")) {
     return (
       "**📬 Quasar Labs Inquiries & Support**\n\n" +
-      "• **GitHub Org & Issues**: https://github.com/Tessiris/tessiris.github.io/issues\n" +
-      "• **Quasar Labs Hub**: https://quasarli.github.io\n" +
-      "• **Creator**: https://github.com/TheRealRickPrime\n\n" +
-      "Drop a message right here in `#quasar-labs-hq` anytime — online team members will see it live!"
+      "• **Quasar Labs Portal**: https://quasarli.github.io\n" +
+      "• **Tessiris Organization & Issues**: https://github.com/Tessiris/tessiris.github.io/issues\n" +
+      "• **Live Community Support**: Post right here in `#quasar-labs-hq` anytime — online team members can assist directly!"
     );
   }
 
