@@ -3033,9 +3033,9 @@ html.light .tab-count-dot {
 }
 
 /* ============================================================================
-   Mystical Continuous Fuchsia / Amethyst Inner Mist (Top Bar Idle Controls)
-   Silky, unbroken ambient nebula drifting strictly INSIDE unselected buttons
-   (Zero pulsing, zero border override — borders remain clean for turquoise beams)
+   Subtle Continuous Sapphire-Blue Inner Mist (Top Bar Idle Controls)
+   Whisper-soft ambient blue nebula with faint cool-indigo depth strictly INSIDE
+   unselected top buttons (Zero pulsing, zero border override)
    ============================================================================ */
 @keyframes mysticalMistDrift {
   0% {
@@ -3055,7 +3055,7 @@ html.light .tab-count-dot {
   }
 }
 
-/* Continuous misty fuchsia-violet interior on unselected top buttons (no border change, no pulse) */
+/* Whisper-soft continuous sapphire-blue interior on unselected top buttons */
 .chat-header-actions .icon-btn:not(.active):not(:hover),
 .chat-header-actions .btn:not(.active):not(:hover),
 .chat-header-actions .timer-select:not(:focus):not(:hover),
@@ -3064,14 +3064,14 @@ html.light .tab-count-dot {
 #btn-open-safety-modal:not(.active):not(:hover),
 .inspector-tabs .tab-btn:not(.active):not(:hover) {
   background-image:
-    radial-gradient(68% 68% at 32% 35%, rgba(217, 70, 239, 0.22) 0%, rgba(192, 38, 211, 0.08) 48%, transparent 78%),
-    radial-gradient(72% 72% at 70% 68%, rgba(139, 92, 246, 0.22) 0%, rgba(124, 58, 237, 0.07) 52%, transparent 80%);
+    radial-gradient(66% 66% at 32% 35%, rgba(59, 130, 246, 0.13) 0%, rgba(37, 99, 235, 0.045) 48%, transparent 78%),
+    radial-gradient(70% 70% at 70% 68%, rgba(99, 102, 241, 0.095) 0%, rgba(56, 189, 248, 0.035) 52%, transparent 80%);
   background-size: 210% 210%, 210% 210%;
   background-repeat: no-repeat;
   box-shadow:
-    inset 0 0 13px rgba(192, 38, 211, 0.16),
-    inset 0 0 6px rgba(139, 92, 246, 0.12);
-  animation: mysticalMistDrift 13s linear infinite;
+    inset 0 0 8px rgba(59, 130, 246, 0.08),
+    inset 0 0 3px rgba(99, 102, 241, 0.05);
+  animation: mysticalMistDrift 15s linear infinite;
 }
 
 /* Crisp selected state for top toggle buttons */
@@ -3089,19 +3089,19 @@ html.light .tab-count-dot {
 .inspector-tabs > :nth-child(1) { animation-delay: 0s; }
 .chat-header-actions > :nth-child(2),
 .header-actions-mini > :nth-child(2),
-.inspector-tabs > :nth-child(2) { animation-delay: -2.4s; }
+.inspector-tabs > :nth-child(2) { animation-delay: -2.6s; }
 .chat-header-actions > :nth-child(3),
 .header-actions-mini > :nth-child(3),
-.inspector-tabs > :nth-child(3) { animation-delay: -4.8s; }
+.inspector-tabs > :nth-child(3) { animation-delay: -5.2s; }
 .chat-header-actions > :nth-child(4),
-.inspector-tabs > :nth-child(4) { animation-delay: -7.2s; }
+.inspector-tabs > :nth-child(4) { animation-delay: -7.8s; }
 .chat-header-actions > :nth-child(5),
-.inspector-tabs > :nth-child(5) { animation-delay: -9.6s; }
-.chat-header-actions > :nth-child(6) { animation-delay: -11.2s; }
-#btn-hdr-members { animation-delay: -3.5s; }
-#btn-open-safety-modal { animation-delay: -6.5s; }
+.inspector-tabs > :nth-child(5) { animation-delay: -10.4s; }
+.chat-header-actions > :nth-child(6) { animation-delay: -12.6s; }
+#btn-hdr-members { animation-delay: -3.8s; }
+#btn-open-safety-modal { animation-delay: -6.9s; }
 
-/* Light mode tuned continuous orchid-amethyst inner mist — crisp, subtle & legible */
+/* Light mode tuned ultra-subtle sapphire-cobalt inner mist */
 html.light .chat-header-actions .icon-btn:not(.active):not(:hover),
 html.light .chat-header-actions .btn:not(.active):not(:hover),
 html.light .chat-header-actions .timer-select:not(:focus):not(:hover),
@@ -3110,14 +3110,14 @@ html.light #btn-hdr-members:not(.active):not(:hover),
 html.light #btn-open-safety-modal:not(.active):not(:hover),
 html.light .inspector-tabs .tab-btn:not(.active):not(:hover) {
   background-image:
-    radial-gradient(68% 68% at 32% 35%, rgba(192, 38, 211, 0.14) 0%, rgba(162, 28, 175, 0.05) 50%, transparent 78%),
-    radial-gradient(72% 72% at 70% 68%, rgba(124, 58, 237, 0.13) 0%, rgba(109, 40, 217, 0.04) 52%, transparent 80%);
+    radial-gradient(66% 66% at 32% 35%, rgba(37, 99, 235, 0.075) 0%, rgba(59, 130, 246, 0.025) 50%, transparent 78%),
+    radial-gradient(70% 70% at 70% 68%, rgba(79, 70, 229, 0.055) 0%, rgba(2, 132, 199, 0.025) 52%, transparent 80%);
   background-size: 210% 210%, 210% 210%;
   background-repeat: no-repeat;
   box-shadow:
-    inset 0 0 11px rgba(162, 28, 175, 0.11),
-    inset 0 0 5px rgba(124, 58, 237, 0.08);
-  animation: mysticalMistDrift 13s linear infinite;
+    inset 0 0 7px rgba(37, 99, 235, 0.055),
+    inset 0 0 3px rgba(79, 70, 229, 0.035);
+  animation: mysticalMistDrift 15s linear infinite;
 }
 
 @media (prefers-reduced-motion: reduce) {
