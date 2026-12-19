@@ -1124,9 +1124,9 @@ html, body {
 
 .inspector-tabs {
   display: grid;
-  grid-template-columns: repeat(3, 1fr);
+  grid-template-columns: repeat(4, 1fr);
   gap: 4px;
-  padding: 8px 12px;
+  padding: 8px 10px;
   border-bottom: 1px solid var(--border-subtle);
 }
 .tab-btn {
@@ -1693,6 +1693,248 @@ html.light .mono-box { background: #0f172a; color: #e2e8f0; }
 .dir-badge.public { color: #34d399; border-color: rgba(52, 211, 153, 0.35); background: rgba(16, 185, 129, 0.12); }
 .dir-badge.locked { color: #fbbf24; border-color: rgba(251, 191, 36, 0.35); background: rgba(245, 158, 11, 0.12); }
 .dir-badge.private { color: #38e8ff; border-color: rgba(56, 232, 255, 0.35); background: rgba(6, 182, 212, 0.12); }
+
+/* ============================================================================
+   DYNAMIC LIGHTING, PERIMETER COMET BEAMS & HEARTBEAT BASE PULSES
+   ============================================================================ */
+
+@property --beam-angle {
+  syntax: "<angle>";
+  initial-value: 0deg;
+  inherits: false;
+}
+
+@keyframes orbitBeam {
+  0% { --beam-angle: 0deg; }
+  100% { --beam-angle: 360deg; }
+}
+
+@keyframes heartbeatSweep {
+  0% { transform: translateX(-120%) scaleX(0.5); opacity: 0; }
+  18% { opacity: 1; }
+  42% { transform: translateX(120%) scaleX(1.15); opacity: 0.95; }
+  52% { opacity: 0; }
+  100% { transform: translateX(120%) scaleX(0.5); opacity: 0; }
+}
+
+@keyframes statusSonar {
+  0% { box-shadow: 0 0 0 0 rgba(16, 185, 129, 0.75), 0 0 8px #10b981; }
+  70% { box-shadow: 0 0 0 7px rgba(16, 185, 129, 0), 0 0 12px #34d399; }
+  100% { box-shadow: 0 0 0 0 rgba(16, 185, 129, 0), 0 0 8px #10b981; }
+}
+
+@keyframes ambientDrift {
+  0%, 100% { background-position: 0% 0%, 100% 100%, 0 0, 0 0; }
+  50% { background-position: 14% 18%, 84% 78%, 17px 17px, 17px 17px; }
+}
+
+@keyframes haloBreathe {
+  0%, 100% { box-shadow: 0 0 14px rgba(56, 232, 255, 0.22), inset 0 0 14px rgba(56, 232, 255, 0.12); }
+  50% { box-shadow: 0 0 26px rgba(56, 232, 255, 0.44), inset 0 0 18px rgba(16, 185, 129, 0.2); }
+}
+
+/* Living Subtle Nebula Drift on Chat Canvas */
+.lattice-grid-bg {
+  animation: ambientDrift 24s ease-in-out infinite;
+}
+
+/* Live Relay Sonar Pulse */
+.status-pulse {
+  animation: statusSonar 2.2s cubic-bezier(0.22, 1, 0.36, 1) infinite;
+}
+
+/* Brand Logo Subtle Quantum Orbit Glow */
+.brand-logo {
+  position: relative;
+  transition: transform 0.25s cubic-bezier(0.22, 1, 0.36, 1), box-shadow 0.25s ease;
+}
+.brand-logo:hover {
+  transform: scale(1.06);
+  box-shadow: 0 0 32px rgba(56, 232, 255, 0.42), 0 0 14px rgba(16, 185, 129, 0.35);
+}
+
+/* ============================================================================
+   1. Orbiting Perimeter Ridge Beam (Active Rail Buttons, Active Room, Hovered CTAs)
+   ============================================================================ */
+.rail-btn,
+.chat-item,
+.btn,
+.icon-btn,
+.room-dir-card,
+.info-card,
+.mood-bar,
+.system-banner,
+.send-btn {
+  position: relative;
+  isolation: isolate;
+}
+
+/* Orbiting luminous ridge comet around perimeter using CSS border-masking */
+.rail-btn.active::before,
+.rail-btn:hover::before,
+.chat-item.active::before,
+.btn-primary:hover::before,
+.btn-quantum:hover::before,
+.room-dir-card:hover::before,
+.send-btn:hover::before {
+  content: "";
+  position: absolute;
+  inset: -1.5px;
+  border-radius: inherit;
+  padding: 1.5px;
+  background: conic-gradient(
+    from var(--beam-angle),
+    transparent 0deg,
+    transparent 230deg,
+    rgba(6, 182, 212, 0.45) 275deg,
+    #38e8ff 315deg,
+    #34d399 340deg,
+    rgba(139, 92, 246, 0.65) 355deg,
+    transparent 360deg
+  );
+  -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
+  -webkit-mask-composite: xor;
+  mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
+  mask-composite: exclude;
+  pointer-events: none;
+  z-index: 2;
+  animation: orbitBeam 2.8s linear infinite;
+}
+
+.rail-btn.active {
+  animation: haloBreathe 3.2s ease-in-out infinite;
+}
+
+.rail-btn:hover::before {
+  animation-duration: 1.9s;
+}
+
+.chat-item.active {
+  box-shadow: 0 0 24px rgba(6, 182, 212, 0.16), inset 0 0 18px rgba(56, 232, 255, 0.08);
+}
+
+/* ============================================================================
+   2. Heartbeat Monitor Pulse Along Base Ridge (Active Rail, Active Chat, Dock)
+   ============================================================================ */
+.rail-btn.active::after,
+.chat-item.active::after,
+.btn-primary::after,
+.btn-quantum::after,
+.cipher-pill::after {
+  content: "";
+  position: absolute;
+  left: 10%;
+  right: 10%;
+  bottom: 0;
+  height: 2px;
+  border-radius: 999px;
+  background: linear-gradient(
+    90deg,
+    transparent 0%,
+    rgba(56, 232, 255, 0.35) 25%,
+    #38e8ff 50%,
+    #34d399 68%,
+    transparent 100%
+  );
+  filter: drop-shadow(0 0 6px rgba(56, 232, 255, 0.9));
+  pointer-events: none;
+  z-index: 3;
+  animation: heartbeatSweep 2.6s cubic-bezier(0.4, 0, 0.2, 1) infinite;
+}
+
+.rail-btn.active,
+.chat-item.active,
+.btn-primary,
+.btn-quantum,
+.cipher-pill {
+  overflow: hidden;
+}
+
+.btn-primary::after,
+.btn-quantum::after {
+  opacity: 0;
+  animation: none;
+}
+
+.btn-primary:hover::after,
+.btn-quantum:hover::after {
+  opacity: 1;
+  animation: heartbeatSweep 1.6s cubic-bezier(0.4, 0, 0.2, 1) infinite;
+}
+
+/* Subtle Heartbeat Carrier Line along top of Composer Dock */
+.composer-dock {
+  position: relative;
+  overflow: hidden;
+}
+.composer-dock::before {
+  content: "";
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 38%;
+  height: 1.5px;
+  background: linear-gradient(90deg, transparent, #38e8ff, #34d399, transparent);
+  filter: drop-shadow(0 0 6px rgba(56, 232, 255, 0.8));
+  pointer-events: none;
+  animation: heartbeatSweep 4.8s ease-in-out infinite;
+}
+
+/* ============================================================================
+   3. Cursor-Reactive Specular Glass Spotlight (--mx, --my from fx.js)
+   ============================================================================ */
+.chat-item:hover,
+.info-card:hover,
+.room-dir-card:hover,
+.call-log-card:hover,
+.safety-cell:hover,
+.mood-bar:hover,
+.icon-btn:hover,
+.mini-pill-btn:hover {
+  background-image: radial-gradient(
+    180px circle at var(--mx, 50%) var(--my, 50%),
+    rgba(56, 232, 255, 0.14),
+    rgba(16, 185, 129, 0.05) 45%,
+    transparent 75%
+  );
+}
+
+.safety-cell {
+  transition: transform 0.15s ease, border-color 0.15s ease, box-shadow 0.15s ease;
+}
+.safety-cell:hover {
+  transform: translateY(-1px);
+  border-color: rgba(56, 232, 255, 0.55);
+  box-shadow: 0 0 14px rgba(56, 232, 255, 0.22);
+}
+
+.btn {
+  transition: transform 0.16s cubic-bezier(0.22, 1, 0.36, 1), box-shadow 0.18s ease, filter 0.16s ease, border-color 0.16s ease;
+}
+.btn:hover {
+  transform: translateY(-1px);
+}
+.btn:active {
+  transform: translateY(0) scale(0.98);
+}
+
+.send-btn:hover {
+  box-shadow: 0 0 26px rgba(56, 232, 255, 0.55), 0 6px 20px rgba(6, 182, 212, 0.35);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .lattice-grid-bg,
+  .status-pulse,
+  .rail-btn.active,
+  .rail-btn.active::before,
+  .rail-btn:hover::before,
+  .chat-item.active::before,
+  .rail-btn.active::after,
+  .chat-item.active::after,
+  .composer-dock::before {
+    animation: none !important;
+  }
+}
 
 @media (max-width: 1140px) {
   .app-shell { grid-template-columns: 64px 270px minmax(0, 1fr) 0px; }

@@ -1,8 +1,9 @@
 // TESSIRIS by Quasar Labs — Production Real-User Encrypted Communications Controller
 // Zero fake contacts · Zero database · Zero-Knowledge #k= hash-fragment rooms · Real P2P WebRTC
 
-import { sound } from "./sound.js?v=1797682379";
-import { escapeHtml, renderMarkdown } from "./markdown.js?v=1797682379";
+import { sound } from "./sound.js?v=1797683492";
+import { escapeHtml, renderMarkdown } from "./markdown.js?v=1797683492";
+import { initDynamicLighting } from "./fx.js?v=1797683492";
 import {
   RoomQuantumCipher,
   apiBootstrap,
@@ -10,8 +11,8 @@ import {
   derivePasswordRoomKeyB64Url,
   generateRoomSecretB64Url,
   isStaticMode,
-} from "./crypto_client.js?v=1797682379";
-import { CallStageController } from "./webrtc_stage.js?v=1797682379";
+} from "./crypto_client.js?v=1797683492";
+import { CallStageController } from "./webrtc_stage.js?v=1797683492";
 
 // Production Cloudflare Workers zero-retention relay URL (RAM-only, 0 bytes stored)
 const DEFAULT_CLOUD_RELAY_URL = "wss://tessiris-github-io.therealrickprime.workers.dev/ws";
@@ -139,8 +140,9 @@ const state = {
   activeFolder: "all",
   activeRoomId: "",
   inspectorOpen: true,
-  inspectorTab: "session",
+  inspectorTab: "members",
   cascadeMode: true,
+  quasarBotGreetedRooms: new Set(),
   searchQuery: "",
   inChatSearchOpen: false,
   inChatSearchQuery: "",
@@ -968,20 +970,47 @@ function renderSidebar() {
   }
 
   if (state.activeFolder === "people") {
+    const room = getActiveRoom();
+    const isBotRoom = room && (room.id === "quasar-labs-hq" || room.id === "tessiris-lounge");
+    const totalCount = 1 + state.livePeers.length + (isBotRoom ? 1 : 0);
     list.innerHTML = `
-      <div class="sidebar-section-label">Online in #${escapeHtml(getActiveRoom()?.id || "")} (${state.livePeers.length})</div>
+      <div class="sidebar-section-label">Members in #${escapeHtml(room?.id || "")} (${totalCount})</div>
       <div style="padding:4px 4px 10px;">
-        <button class="btn btn-quantum btn-full btn-xs" id="people-invite-btn">🔗 Copy Room Invite Link to Bring People In</button>
+        <button class="btn btn-quantum btn-full btn-xs" id="people-invite-btn">🔗 Copy Room Invite Link</button>
       </div>
+      <div class="call-log-card" style="margin-bottom:6px;border-color:rgba(56,232,255,0.32);">
+        <div class="avatar-wrap">
+          <div class="avatar avatar-sm ${state.profile.avatarColor}">${escapeHtml(state.profile.initials)}</div>
+          <span class="presence-dot ${state.profile.status}"></span>
+        </div>
+        <div class="call-log-meta">
+          <div class="call-log-title">${escapeHtml(state.profile.displayName)} <span class="tag-live">YOU</span></div>
+          <div class="call-log-sub">${escapeHtml(state.profile.mood)}</div>
+        </div>
+      </div>
+      ${
+        isBotRoom
+          ? `<div class="call-log-card" style="margin-bottom:6px;border-color:rgba(139,92,246,0.35);">
+               <div class="avatar-wrap">
+                 <div class="avatar avatar-sm grad-violet">QB</div>
+                 <span class="presence-dot online"></span>
+               </div>
+               <div class="call-log-meta">
+                 <div class="call-log-title">QuasarBot <span class="pq-badge">OFFICIAL BOT</span></div>
+                 <div class="call-log-sub">Cloudflare Edge · /updates /help /apps /contact</div>
+               </div>
+             </div>`
+          : ""
+      }
       ${
         state.livePeers.length === 0
           ? `<div class="info-card" style="font-size:12px;color:var(--text-secondary);line-height:1.55;">
-               You're the first person in this encrypted room. Copy your <strong>Invite Link</strong> and send it to a friend (or open it in a second tab) — they'll appear live right here!
+               Share your <strong>Invite Link</strong> to bring others into this encrypted room — they'll show up live here alongside you!
              </div>`
           : state.livePeers
               .map(
                 (p) => `
-            <div class="call-log-card">
+            <div class="call-log-card" style="margin-bottom:6px;">
               <div class="avatar-wrap">
                 <div class="avatar avatar-sm ${p.avatarColor || "grad-emerald"}">${escapeHtml(p.initials || "TS")}</div>
                 <span class="presence-dot ${p.status || "online"}"></span>
@@ -1115,6 +1144,7 @@ function renderSidebar() {
       state.replyToId = null;
       connectActiveRoomRelay();
       renderAll();
+      maybeGreetQuasarRoom(room);
     });
   });
 
@@ -1140,10 +1170,12 @@ function renderChatHeader() {
   const room = getActiveRoom();
   if (!room) return;
   const header = $("#chat-header");
+  const hasBot = room.id === "quasar-labs-hq" || room.id === "tessiris-lounge";
+  const memberCount = room.type === "vault" ? 1 : 1 + state.livePeers.length + (hasBot ? 1 : 0);
   const onlineTxt =
     room.type === "vault"
       ? "Local Device-Encrypted Storage"
-      : `${state.livePeers.length + 1} online in #${room.id} · Zero-Retention Relay`;
+      : `#${room.id} · Zero-Retention E2EE`;
 
   header.innerHTML = `
     <div class="chat-header-left">
@@ -1154,6 +1186,13 @@ function renderChatHeader() {
           <span class="e2ee-chip" id="btn-open-safety-modal" title="Verify 60-digit Safety Number & 4-Emoji SAS">
             🛡️ E${room.epoch} · ${(room.sasEmojis || []).join("")}
           </span>
+          ${
+            room.type !== "vault"
+              ? `<span class="e2ee-chip" id="btn-hdr-members" style="background:rgba(6,182,212,0.14);color:#38e8ff;border-color:rgba(56,232,255,0.34);" title="View Online Channel Members">
+                   👥 ${memberCount} Online
+                 </span>`
+              : ""
+          }
         </div>
         <div class="chat-header-sub">
           <span>${escapeHtml(onlineTxt)}</span>
@@ -1182,6 +1221,12 @@ function renderChatHeader() {
   `;
 
   header.querySelector("#btn-open-safety-modal")?.addEventListener("click", () => openSafetyModal(room));
+  header.querySelector("#btn-hdr-members")?.addEventListener("click", () => {
+    state.inspectorOpen = true;
+    state.inspectorTab = "members";
+    $("#app").classList.remove("inspector-closed");
+    renderInspector();
+  });
   header.querySelector("#btn-hdr-invite")?.addEventListener("click", () => copyCurrentInviteLink());
   header.querySelector("#disappear-timer-select")?.addEventListener("change", (e) => {
     room.disappearTimer = Number(e.target.value);
@@ -1475,6 +1520,118 @@ function renderInspector() {
   const localId = state.bootstrap?.localIdentity;
   if (!room || !localId) return;
 
+  if (state.inspectorTab === "members") {
+    const isBotRoom = room.id === "quasar-labs-hq" || room.id === "tessiris-lounge";
+    const humanCount = room.type === "vault" ? 1 : 1 + state.livePeers.length;
+    body.innerHTML = `
+      <div class="info-card">
+        <div class="info-card-title">
+          <span>Channel Members (${humanCount + (isBotRoom ? 1 : 0)})</span>
+          <span style="color:#34d399;">● LIVE</span>
+        </div>
+        <div style="display:flex;flex-direction:column;gap:8px;">
+          <!-- Always show local user first so you know your identity in the channel -->
+          <div class="call-log-card" style="border-color:rgba(56,232,255,0.34);">
+            <div class="avatar-wrap">
+              <div class="avatar avatar-sm ${state.profile.avatarColor}">${escapeHtml(state.profile.initials)}</div>
+              <span class="presence-dot ${state.profile.status}"></span>
+            </div>
+            <div class="call-log-meta">
+              <div class="call-log-title">${escapeHtml(state.profile.displayName)} <span class="tag-live">YOU</span></div>
+              <div class="call-log-sub">${escapeHtml(state.profile.handle)} · ${escapeHtml(state.profile.mood)}</div>
+            </div>
+            <button class="icon-btn-sm" id="members-edit-me" title="Edit Name & Status">✎</button>
+          </div>
+
+          ${
+            isBotRoom
+              ? `<div class="call-log-card" style="border-color:rgba(139,92,246,0.36);">
+                   <div class="avatar-wrap">
+                     <div class="avatar avatar-sm grad-violet">QB</div>
+                     <span class="presence-dot online"></span>
+                   </div>
+                   <div class="call-log-meta">
+                     <div class="call-log-title">QuasarBot <span class="pq-badge">EDGE BOT</span></div>
+                     <div class="call-log-sub">Cloudflare Worker · Live Updates &amp; Support</div>
+                   </div>
+                   <button class="btn btn-quantum btn-xs" id="members-ask-updates">/updates</button>
+                 </div>`
+              : ""
+          }
+
+          ${
+            state.livePeers.length === 0
+              ? `<div style="padding:10px;border-radius:10px;background:rgba(6,182,212,0.06);border:1px dashed rgba(56,232,255,0.22);font-size:11.5px;color:var(--text-secondary);line-height:1.55;">
+                   ${
+                     room.type === "vault"
+                       ? "Private single-device vault — only you have access."
+                       : `No other peers in <code>#${escapeHtml(room.id)}</code> yet. Share the invite link to bring people in live!`
+                   }
+                 </div>`
+              : state.livePeers
+                  .map(
+                    (p) => `
+                <div class="call-log-card">
+                  <div class="avatar-wrap">
+                    <div class="avatar avatar-sm ${p.avatarColor || "grad-emerald"}">${escapeHtml(p.initials || "TS")}</div>
+                    <span class="presence-dot ${p.status || "online"}"></span>
+                  </div>
+                  <div class="call-log-meta">
+                    <div class="call-log-title">${escapeHtml(p.displayName)}</div>
+                    <div class="call-log-sub">${escapeHtml(p.moodMessage || p.handle || "Verified Peer")}</div>
+                  </div>
+                  <button class="icon-btn" data-mem-ring="${escapeHtml(p.userId)}" data-mem-name="${escapeHtml(p.displayName)}" data-mem-type="audio" title="Voice Call">📞</button>
+                  <button class="icon-btn" data-mem-ring="${escapeHtml(p.userId)}" data-mem-name="${escapeHtml(p.displayName)}" data-mem-type="video" title="HD Video Call">🎥</button>
+                </div>`
+                  )
+                  .join("")
+          }
+        </div>
+        ${
+          room.type !== "vault"
+            ? `<button class="btn btn-quantum btn-full" style="margin-top:10px;" id="members-copy-invite">🔗 Invite Someone to #${escapeHtml(room.id)}</button>`
+            : ""
+        }
+      </div>
+
+      ${
+        isBotRoom
+          ? `<div class="info-card">
+               <div class="info-card-title"><span>QuasarBot Quick Actions</span><span>PUBLIC ONLY</span></div>
+               <div style="display:grid;grid-template-columns:1fr 1fr;gap:6px;">
+                 <button class="btn btn-ghost btn-xs" data-qbot-cmd="/updates">📡 Latest Releases</button>
+                 <button class="btn btn-ghost btn-xs" data-qbot-cmd="/apps">🚀 Quasar Apps</button>
+                 <button class="btn btn-ghost btn-xs" data-qbot-cmd="/privacy">🛡️ Privacy Spec</button>
+                 <button class="btn btn-ghost btn-xs" data-qbot-cmd="/contact">📬 Inquiries</button>
+               </div>
+             </div>`
+          : ""
+      }
+    `;
+
+    body.querySelector("#members-edit-me")?.addEventListener("click", () => openPresenceModal(false));
+    body.querySelector("#members-copy-invite")?.addEventListener("click", () => copyCurrentInviteLink());
+    body.querySelector("#members-ask-updates")?.addEventListener("click", () => askQuasarBot("/updates", room.id));
+    body.querySelectorAll("[data-qbot-cmd]").forEach((btn) => {
+      btn.addEventListener("click", () => askQuasarBot(btn.dataset.qbotCmd, room.id));
+    });
+    body.querySelectorAll("[data-mem-ring]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        callStage.startOutgoingCall({
+          title: btn.dataset.memName,
+          peerId: btn.dataset.memRing,
+          initials: (btn.dataset.memName || "TS").slice(0, 2).toUpperCase(),
+          avatarColor: "grad-emerald",
+          callType: btn.dataset.memType,
+          sasEmojis: room.sasEmojis,
+          sasHex: room.sasHex,
+          isLivePeer: true,
+        });
+      });
+    });
+    return;
+  }
+
   if (state.inspectorTab === "session") {
     const groups = (room.safetyNumber || "").split(" ");
     body.innerHTML = `
@@ -1671,6 +1828,75 @@ async function sendMessage({ text = "", voiceNote = null, attachment = null, pol
   renderMessages();
   renderSidebar();
   if (state.inspectorOpen) renderInspector();
+
+  // Official QuasarBot triggers ONLY in public official rooms (#quasar-labs-hq / #tessiris-lounge)
+  if (
+    trimmed &&
+    (room.id === "quasar-labs-hq" || room.id === "tessiris-lounge") &&
+    (trimmed.startsWith("/") || trimmed.toLowerCase().includes("@quasar") || trimmed.toLowerCase().startsWith("quasarbot"))
+  ) {
+    askQuasarBot(trimmed, room.id);
+  }
+}
+
+async function askQuasarBot(query, roomId) {
+  const room = state.rooms.find((r) => r.id === roomId);
+  if (!room || (room.id !== "quasar-labs-hq" && room.id !== "tessiris-lounge")) return;
+
+  let replyText = "";
+  const base = getRelayHttpBase();
+  if (base) {
+    try {
+      const res = await fetch(`${base}/quasar/ask`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ query }),
+      });
+      if (res.ok) {
+        const data = await res.json();
+        replyText = data.reply || "";
+      }
+    } catch {}
+  }
+
+  if (!replyText) {
+    replyText =
+      "**📡 QuasarBot (Quasar Labs)**\n\nTry `/updates`, `/apps`, `/privacy`, or `/contact` — visit https://quasarli.github.io for full Quasar Labs releases and inquiries!";
+  }
+
+  const cipher = await ensureRoomCipher(room);
+  const env = await cipher.encryptPayload(
+    "quasar-bot-edge",
+    { kind: "message", senderName: "QuasarBot", text: replyText },
+    state.cascadeMode
+  );
+  const botMsg = {
+    id: env.envelopeId,
+    roomId: room.id,
+    senderId: "quasar-bot-edge",
+    senderName: "QuasarBot · Quasar Labs",
+    senderInitials: "QB",
+    senderAvatarColor: "grad-violet",
+    text: replyText,
+    timestamp: Date.now(),
+    reactions: {},
+    status: "read",
+    envelope: env,
+  };
+  if (!state.messagesByRoom[room.id]) state.messagesByRoom[room.id] = [];
+  state.messagesByRoom[room.id].push(botMsg);
+  sound.playPop(false);
+  renderMessages();
+  renderSidebar();
+}
+
+async function maybeGreetQuasarRoom(room) {
+  if (!room || room.id !== "quasar-labs-hq") return;
+  if (state.quasarBotGreetedRooms.has(room.id)) return;
+  state.quasarBotGreetedRooms.add(room.id);
+  if ((state.messagesByRoom[room.id] || []).length === 0) {
+    await askQuasarBot("/updates", room.id);
+  }
 }
 
 function applyLocalReaction(roomId, msgId, emoji, userId) {
@@ -2261,6 +2487,7 @@ async function init() {
   renderAll();
   connectActiveRoomRelay();
   fetchPublicDirectory();
+  maybeGreetQuasarRoom(getActiveRoom());
 
   apiRunBenchmark()
     .then((res) => {
@@ -2411,6 +2638,7 @@ async function init() {
   });
 }
 
+initDynamicLighting();
 init();
 
 // Register lightweight PWA service worker for Android / Desktop installability

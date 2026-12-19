@@ -13,7 +13,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&family=Plus+Jakarta+Sans:wght@600;700;800&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="./css/lattice.css?v=1797682379" />
+  <link rel="stylesheet" href="./css/lattice.css?v=1797683492" />
 </head>
 <body>
   <div id="app" class="app-shell">
@@ -82,10 +82,10 @@
             <button class="icon-btn" id="btn-relay-invite-modal" title="Share Live Room Link & Relay Settings">
               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"/><path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"/></svg>
             </button>
-            <button class="icon-btn" id="btn-new-meeting-modal" title="Create / Join HD Meeting Room">
+            <button class="icon-btn" id="btn-new-meeting-modal" title="Create Encrypted Room">
               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 5v14"/><path d="M5 12h14"/></svg>
             </button>
-            <button class="icon-btn" id="btn-sim-incoming-call" title="Test Incoming Encrypted Call Ring">
+            <button class="icon-btn" id="btn-sim-incoming-call" title="Start Encrypted Voice Call">
               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6 19.79 19.79 0 0 1-3.07-8.67A2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72 12.84 12.84 0 0 0 .7 2.81 2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45 12.84 12.84 0 0 0 2.81.7A2 2 0 0 1 22 16.92z"/></svg>
             </button>
           </div>
@@ -182,9 +182,10 @@
       </div>
 
       <div class="inspector-tabs" id="inspector-tabs">
-        <button class="tab-btn active" data-tab="session">Session &amp; Keys</button>
-        <button class="tab-btn" data-tab="envelope">Ciphertext</button>
-        <button class="tab-btn" data-tab="benchmark">Live Proof</button>
+        <button class="tab-btn active" data-tab="members">👥 Members</button>
+        <button class="tab-btn" data-tab="session">PQ Keys</button>
+        <button class="tab-btn" data-tab="envelope">Cipher</button>
+        <button class="tab-btn" data-tab="benchmark">Proof</button>
       </div>
 
       <div class="inspector-body" id="inspector-body"></div>
@@ -198,6 +199,6 @@
   </div>
   <div class="toast-stack" id="toast-stack"></div>
 
-  <script type="module" src="./js/app.js?v=1797682379"></script>
+  <script type="module" src="./js/app.js?v=1797683492"></script>
 </body>
 </html>

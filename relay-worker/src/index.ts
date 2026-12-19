@@ -1,12 +1,11 @@
 /**
- * TESSIRIS by Quasar Labs — Zero-Retention Ephemeral Signaling, Directory & Blind Ciphertext Relay
+ * TESSIRIS by Quasar Labs — Zero-Retention Ephemeral Signaling, Directory, QuasarBot & Blind Relay
  * ------------------------------------------------------------------------------------------------
  * Privacy Guarantees:
- *   - ZERO database, ZERO SQLite writes, ZERO KV/R2 storage, ZERO message retention.
+ *   - ZERO database, ZERO SQLite writes, ZERO KV/R2 storage, ZERO user message retention.
  *   - One isolated Hibernatable Durable Object per room (`getByName(roomId)`).
- *   - Ephemeral RAM-only public room directory (lists only room title/topic/access-type;
- *     never sees passwords, encryption keys, or plaintext messages).
- *   - All ephemeral peer metadata evaporates immediately when a socket closes.
+ *   - Ephemeral RAM-only public room directory (never sees passwords, #k= keys, or plaintext).
+ *   - Official QuasarBot operates ONLY on public inquiry/update endpoints (never in private rooms).
  */
 
 import { DurableObject } from "cloudflare:workers";
@@ -41,6 +40,13 @@ interface PublicRoomListing {
   lastActiveAt: number;
 }
 
+interface UpdateFeedItem {
+  repo: string;
+  title: string;
+  date: string;
+  url: string;
+}
+
 const CORS_HEADERS: Record<string, string> = {
   "Access-Control-Allow-Origin": "*",
   "Access-Control-Allow-Methods": "GET, POST, OPTIONS",
@@ -64,14 +70,121 @@ const RELAYABLE_TYPES = new Set([
   "meeting_reaction",
 ]);
 
+// Ephemeral RAM cache for live GitHub/Quasar Labs release bulletins (zero disk storage)
+let cachedUpdates: { fetchedAt: number; items: UpdateFeedItem[] } | null = null;
+
+async function fetchQuasarUpdates(): Promise<UpdateFeedItem[]> {
+  if (cachedUpdates && Date.now() - cachedUpdates.fetchedAt < 10 * 60 * 1000) {
+    return cachedUpdates.items;
+  }
+
+  const repos = [
+    { label: "Tessiris Web & Relay", slug: "Tessiris/tessiris.github.io" },
+    { label: "Quasar Encrypted Backup", slug: "TheRealRickPrime/Quasar" },
+    { label: "Cuspr", slug: "TheRealRickPrime/Cuspr" },
+  ];
+
+  const items: UpdateFeedItem[] = [];
+  for (const r of repos) {
+    try {
+      const resp = await fetch(`https://api.github.com/repos/${r.slug}/commits?per_page=1`, {
+        headers: {
+          "User-Agent": "Tessiris-QuasarBot/1.0",
+          Accept: "application/vnd.github+json",
+        },
+      });
+      if (resp.ok) {
+        const commits = (await resp.json()) as Array<{
+          sha?: string;
+          html_url?: string;
+          commit?: { message?: string; author?: { date?: string } };
+        }>;
+        const latest = commits[0];
+        if (latest?.commit?.message) {
+          const firstLine = latest.commit.message.split("\n")[0].slice(0, 110);
+          const date = (latest.commit.author?.date || "").slice(0, 10) || "Recent";
+          items.push({
+            repo: r.label,
+            title: firstLine,
+            date,
+            url: latest.html_url || `https://github.com/${r.slug}`,
+          });
+        }
+      }
+    } catch {
+      // Non-fatal: fallback handled below
+    }
+  }
+
+  if (items.length === 0) {
+    items.push({
+      repo: "Tessiris v1.0",
+      title: "Live Zero-Retention Relay, Encrypted Public/Passworded Rooms & P2P HD Calling",
+      date: new Date().toISOString().slice(0, 10),
+      url: "https://github.com/Tessiris/tessiris.github.io",
+    });
+  }
+
+  cachedUpdates = { fetchedAt: Date.now(), items };
+  return items;
+}
+
+async function buildQuasarBotReply(queryRaw: string): Promise<string> {
+  const q = queryRaw.trim().toLowerCase();
+
+  if (q.startsWith("/updates") || q.includes("update") || q.includes("release") || q.includes("news") || q.includes("changelog")) {
+    const items = await fetchQuasarUpdates();
+    const lines = items.map((it) => `• **${it.repo}** (\`${it.date}\`): ${it.title} — ${it.url}`).join("\n");
+    return `**📡 Latest Quasar Labs & Tessiris Releases (Live from Edge)**\n\n${lines}\n\nVisit https://quasarli.github.io for the full Quasar Labs portal!`;
+  }
+
+  if (q.startsWith("/apps") || q.includes("quasar") || q.includes("app") || q.includes("download") || q.includes("desktop") || q.includes("android")) {
+    return (
+      "**🚀 Quasar Labs Ecosystem**\n\n" +
+      "• **Tessiris** — Zero-retention post-quantum encrypted chat, voice & HD P2P video (`https://tessiris.github.io` · Installable Android PWA · Standalone `Tessiris.exe` Desktop)\n" +
+      "• **Quasar** — Encrypted Android phone backup with multi-cloud support (`https://github.com/TheRealRickPrime/Quasar`)\n" +
+      "• **Cuspr** — Precision real-time astrological charting & analysis (`https://github.com/TheRealRickPrime/Cuspr`)\n" +
+      "• **Portal**: https://quasarli.github.io"
+    );
+  }
+
+  if (q.startsWith("/privacy") || q.includes("encrypt") || q.includes("quantum") || q.includes("log") || q.includes("security") || q.includes("subpoena")) {
+    return (
+      "**🛡️ Tessiris Zero-Retention & Post-Quantum Architecture**\n\n" +
+      "• **0 Bytes Stored**: Our Cloudflare relay holds zero databases, zero SQL writes, and zero message logs — strictly RAM-only WebSocket routing.\n" +
+      "• **#k= Fragment Keys**: Private room 256-bit keys live strictly in the browser `#hash` fragment (never transmitted in HTTP requests).\n" +
+      "• **Passworded Rooms**: Passphrases are stretched locally via **PBKDF2-HMAC-SHA384 (120,000 rounds)** and never touch the relay.\n" +
+      "• **Dual-Layer Cipher**: Independent **AES-256-GCM Dual-Cascade** (+ **NIST FIPS 203 ML-KEM-768** on Desktop/Python engine)."
+    );
+  }
+
+  if (q.startsWith("/contact") || q.includes("contact") || q.includes("inquir") || q.includes("support") || q.includes("bug") || q.includes("partner")) {
+    return (
+      "**📬 Quasar Labs Inquiries & Support**\n\n" +
+      "• **GitHub Org & Issues**: https://github.com/Tessiris/tessiris.github.io/issues\n" +
+      "• **Quasar Labs Hub**: https://quasarli.github.io\n" +
+      "• **Creator**: https://github.com/TheRealRickPrime\n\n" +
+      "Drop a message right here in `#quasar-labs-hq` anytime — online team members will see it live!"
+    );
+  }
+
+  return (
+    "**👋 QuasarBot — Official Quasar Labs Assistant**\n\n" +
+    "Ask me anything or try a command:\n" +
+    "• `/updates` — Live latest Tessiris & Quasar Labs releases\n" +
+    "• `/apps` — Quasar Labs applications, Desktop `.exe` & Android PWA info\n" +
+    "• `/privacy` — How Tessiris's zero-retention & post-quantum encryption works\n" +
+    "• `/contact` — Inquiries, bug reports & connecting with Quasar Labs\n\n" +
+    "*Note: QuasarBot only runs in public community rooms and is completely disabled in Private (`#k=`) & Passworded rooms.*"
+  );
+}
+
 export class RelayRoom extends DurableObject<Env> {
-  // Strictly in-memory directory cache (used only by the __tessiris_directory__ instance; never persisted)
   private ephemeralDirectory = new Map<string, PublicRoomListing>();
 
   async fetch(request: Request): Promise<Response> {
     const url = new URL(request.url);
 
-    // Ephemeral public/passworded room directory endpoints (zero disk writes)
     if (url.pathname === "/directory") {
       if (request.method === "GET") {
         const cutoff = Date.now() - 24 * 60 * 60 * 1000;
@@ -107,7 +220,6 @@ export class RelayRoom extends DurableObject<Env> {
             createdAt: this.ephemeralDirectory.get(id)?.createdAt || now,
             lastActiveAt: now,
           };
-          // Cap RAM directory size cleanly
           if (this.ephemeralDirectory.size > 200) {
             const oldestKey = this.ephemeralDirectory.keys().next().value;
             if (oldestKey) this.ephemeralDirectory.delete(oldestKey);
@@ -241,11 +353,26 @@ export default {
           service: "tessiris-zero-retention-relay",
           vendor: "Quasar Labs",
           protocol: "PQXDH-v2",
-          storage: "NONE (RAM-only hibernatable WebSockets + ephemeral directory)",
+          storage: "NONE (RAM-only hibernatable WebSockets + ephemeral directory + QuasarBot)",
           plaintextAccess: false,
         },
         { headers: CORS_HEADERS }
       );
+    }
+
+    if (url.pathname === "/quasar/updates") {
+      const items = await fetchQuasarUpdates();
+      return Response.json({ vendor: "Quasar Labs", portal: "https://quasarli.github.io", items }, { headers: CORS_HEADERS });
+    }
+
+    if (url.pathname === "/quasar/ask" && request.method === "POST") {
+      try {
+        const body = (await request.json()) as { query?: string };
+        const reply = await buildQuasarBotReply(String(body.query || "/help"));
+        return Response.json({ bot: "QuasarBot", reply, timestamp: Date.now() }, { headers: CORS_HEADERS });
+      } catch {
+        return Response.json({ error: "Invalid request" }, { status: 400, headers: CORS_HEADERS });
+      }
     }
 
     if (url.pathname === "/directory") {
