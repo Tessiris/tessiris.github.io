@@ -13,7 +13,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&family=Plus+Jakarta+Sans:wght@600;700;800&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="./css/lattice.css?v=1797834066" />
+  <link rel="stylesheet" href="./css/lattice.css?v=1797834629" />
 </head>
 <body>
   <div id="app" class="app-shell">
@@ -56,25 +56,25 @@
     <!-- Middle Pane: Conversations / Contacts / Calls Hub -->
     <aside class="sidebar-pane">
       <div class="sidebar-header">
+        <!-- Centered Hero Brand Lockup (TESSIRIS dominant, Quasar Labs subtle companion mark) -->
+        <div class="sidebar-brand-lockup">
+          <img src="./assets/tessiris-mark-192.png" alt="Tessiris" class="mobile-brand-mark" />
+          <h1 class="brand-title">TESSIRIS</h1>
+          <a
+            href="https://quasarli.github.io"
+            target="_blank"
+            rel="noreferrer"
+            title="Engineered by Quasar Labs"
+            class="quasar-emblem-link"
+          >
+            <img src="./assets/quasar-labs-mark.png" alt="Quasar Labs" />
+          </a>
+        </div>
+
         <div class="sidebar-title-row">
-          <div>
-            <div style="display:flex;align-items:center;gap:8px;">
-              <img src="./assets/tessiris-mark-192.png" alt="Tessiris" class="mobile-brand-mark" />
-              <h1 class="brand-title">TESSIRIS</h1>
-              <a
-                href="https://quasarli.github.io"
-                target="_blank"
-                rel="noreferrer"
-                title="Built by Quasar Labs"
-                class="quasar-emblem-link"
-              >
-                <img src="./assets/quasar-labs-mark.png" alt="Quasar Labs" />
-              </a>
-            </div>
-            <div class="relay-pill clickable" id="relay-status-pill" title="Room Invite Link & Relay Settings">
-              <span class="status-pulse"></span>
-              <span id="relay-status-text">Connecting...</span>
-            </div>
+          <div class="relay-pill clickable" id="relay-status-pill" title="Room Invite Link & Relay Settings">
+            <span class="status-pulse"></span>
+            <span id="relay-status-text">Connecting...</span>
           </div>
           <div class="header-actions-mini">
             <button class="icon-btn mobile-only-btn hidden" id="btn-mobile-install" title="Install Tessiris App on Android">📲</button>
@@ -329,6 +329,6 @@
   </div>
   <div class="toast-stack" id="toast-stack"></div>
 
-  <script type="module" src="./js/app.js?v=1797834066"></script>
+  <script type="module" src="./js/app.js?v=1797834629"></script>
 </body>
 </html>

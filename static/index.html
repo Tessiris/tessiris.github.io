@@ -56,25 +56,25 @@
     <!-- Middle Pane: Conversations / Contacts / Calls Hub -->
     <aside class="sidebar-pane">
       <div class="sidebar-header">
+        <!-- Centered Hero Brand Lockup (TESSIRIS dominant, Quasar Labs subtle companion mark) -->
+        <div class="sidebar-brand-lockup">
+          <img src="/static/assets/tessiris-mark-192.png" alt="Tessiris" class="mobile-brand-mark" />
+          <h1 class="brand-title">TESSIRIS</h1>
+          <a
+            href="https://quasarli.github.io"
+            target="_blank"
+            rel="noreferrer"
+            title="Engineered by Quasar Labs"
+            class="quasar-emblem-link"
+          >
+            <img src="/static/assets/quasar-labs-mark.png" alt="Quasar Labs" />
+          </a>
+        </div>
+
         <div class="sidebar-title-row">
-          <div>
-            <div style="display:flex;align-items:center;gap:8px;">
-              <img src="/static/assets/tessiris-mark-192.png" alt="Tessiris" class="mobile-brand-mark" />
-              <h1 class="brand-title">TESSIRIS</h1>
-              <a
-                href="https://quasarli.github.io"
-                target="_blank"
-                rel="noreferrer"
-                title="Built by Quasar Labs"
-                class="quasar-emblem-link"
-              >
-                <img src="/static/assets/quasar-labs-mark.png" alt="Quasar Labs" />
-              </a>
-            </div>
-            <div class="relay-pill clickable" id="relay-status-pill" title="Room Invite Link & Relay Settings">
-              <span class="status-pulse"></span>
-              <span id="relay-status-text">Connecting...</span>
-            </div>
+          <div class="relay-pill clickable" id="relay-status-pill" title="Room Invite Link & Relay Settings">
+            <span class="status-pulse"></span>
+            <span id="relay-status-text">Connecting...</span>
           </div>
           <div class="header-actions-mini">
             <button class="icon-btn mobile-only-btn hidden" id="btn-mobile-install" title="Install Tessiris App on Android">📲</button>

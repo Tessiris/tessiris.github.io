@@ -184,13 +184,15 @@ html, body {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: 21px;
-  height: 21px;
+  width: 15px;
+  height: 15px;
   flex-shrink: 0;
+  margin-top: 1px;
   background: transparent;
   border: none;
   text-decoration: none;
-  transition: transform 0.22s ease, filter 0.22s ease;
+  opacity: 0.92;
+  transition: transform 0.2s ease, opacity 0.2s ease, filter 0.2s ease;
 }
 .quasar-emblem-link img {
   width: 100%;
@@ -398,26 +400,36 @@ html.light .quasar-emblem-link img {
 }
 
 .sidebar-header {
-  padding: 16px 14px 12px;
+  padding: 14px 14px 12px;
   border-bottom: 1px solid var(--border-subtle);
   display: flex;
   flex-direction: column;
-  gap: 10px;
+  gap: 9px;
+}
+
+.sidebar-brand-lockup {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  padding: 2px 0 3px;
 }
 
 .sidebar-title-row {
   display: flex;
   align-items: center;
   justify-content: space-between;
+  gap: 8px;
 }
 
 .brand-title {
   margin: 0;
   font-family: var(--font-display);
-  font-size: 17px;
+  font-size: 24px;
+  line-height: 1;
   font-weight: 800;
-  letter-spacing: 0.08em;
-  background: linear-gradient(90deg, #38e8ff, #818cf8);
+  letter-spacing: 0.14em;
+  background: linear-gradient(92deg, #38e8ff 0%, #60a5fa 52%, #34d399 100%);
   -webkit-background-clip: text;
   -webkit-text-fill-color: transparent;
 }
@@ -1958,21 +1970,25 @@ html.light .mono-box {
 }
 
 /* ============================================================================
-   2. Crisp Active Base Ridge & Hover Heartbeat Sweep (Zero Idle GPU Repaints!)
+   2. GPU-Composited Heartbeat Pulse Along Active Chatroom, Tabs & Composer Ridge
+      (Pure transform + opacity — zero filter:drop-shadow repaints, silky 60fps in Firefox!)
    ============================================================================ */
 .rail-btn.active::after,
 .chat-item.active::after,
 .tab-btn.active::after {
   content: "";
   position: absolute;
-  left: 14%;
-  right: 14%;
+  left: 6%;
+  right: 6%;
   bottom: 0;
   height: 2px;
   border-radius: 999px;
-  background: linear-gradient(90deg, transparent 0%, var(--beam-b) 50%, var(--beam-c) 80%, transparent 100%);
+  background: linear-gradient(90deg, transparent 0%, var(--beam-a) 22%, var(--beam-b) 50%, var(--beam-c) 72%, transparent 100%);
+  box-shadow: 0 0 8px var(--beam-glow);
   pointer-events: none;
   z-index: 3;
+  will-change: transform, opacity;
+  animation: heartbeatSweep 2.8s cubic-bezier(0.4, 0, 0.2, 1) infinite;
 }
 
 .btn-primary::after,
@@ -2007,7 +2023,7 @@ html.light .mono-box {
   animation: heartbeatSweep 1.5s cubic-bezier(0.4, 0, 0.2, 1) infinite;
 }
 
-/* Crisp Accent Ridge along top of Composer Dock (zero continuous repaint) */
+/* Smooth GPU-Composited Heartbeat Carrier Line along top of Composer Dock */
 .composer-dock {
   position: relative;
   overflow: hidden;
@@ -2016,11 +2032,15 @@ html.light .mono-box {
   content: "";
   position: absolute;
   top: 0;
-  left: 18%;
-  right: 18%;
-  height: 1.5px;
-  background: linear-gradient(90deg, transparent, var(--beam-a), var(--beam-b), var(--beam-c), transparent);
+  left: 0;
+  width: 36%;
+  height: 2px;
+  border-radius: 999px;
+  background: linear-gradient(90deg, transparent, var(--beam-b), var(--beam-c), transparent);
+  box-shadow: 0 0 8px var(--beam-glow);
   pointer-events: none;
+  will-change: transform, opacity;
+  animation: heartbeatSweep 4.6s ease-in-out infinite;
 }
 
 /* ============================================================================
@@ -3739,13 +3759,29 @@ html.light .slash-menu {
   margin-top: 10px;
 }
 
-/* Luminous Composer Typing Focus Halo & Subtle Bubble Rim */
+/* Luminous Composer Typing Focus Halo (Animates smoothly the entire time focused, 0% lag when unfocused) */
+@keyframes composerFocusGlow {
+  0%, 100% {
+    border-color: var(--cyan);
+    box-shadow: 0 0 0 2.5px var(--spotlight-a), 0 0 14px var(--beam-glow);
+  }
+  50% {
+    border-color: var(--emerald);
+    box-shadow: 0 0 0 3.5px rgba(52, 211, 153, 0.22), 0 0 24px var(--beam-glow), inset 0 0 10px var(--spotlight-a);
+  }
+}
+
 .composer-row textarea {
   transition: border-color 0.18s ease, box-shadow 0.2s ease, background-color 0.18s ease;
 }
 .composer-row textarea:focus {
   border-color: var(--cyan);
-  box-shadow: 0 0 0 3px var(--spotlight-a), 0 0 18px var(--beam-glow);
+  animation: composerFocusGlow 2.6s ease-in-out infinite;
+}
+.composer-dock:focus-within::before {
+  height: 2.5px;
+  animation-duration: 2.0s;
+  box-shadow: 0 0 14px var(--beam-glow);
 }
 
 .msg-bubble {
@@ -3754,6 +3790,48 @@ html.light .slash-menu {
 
 .unread-pill {
   animation: msgIn 0.2s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+/* Forwarded Message Attribution & Unread Messages Divider */
+.msg-forward-tag {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 10.5px;
+  font-weight: 600;
+  font-style: italic;
+  color: var(--cyan);
+  margin-bottom: 4px;
+  opacity: 0.92;
+}
+.msg-row.outgoing .msg-forward-tag {
+  color: #bae6fd;
+}
+
+.unread-divider {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin: 8px 0 4px;
+  font-family: var(--font-mono);
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  color: var(--rose);
+  user-select: none;
+}
+.unread-divider::before,
+.unread-divider::after {
+  content: "";
+  flex: 1;
+  height: 1px;
+  background: linear-gradient(90deg, transparent, rgba(244, 63, 94, 0.55), transparent);
+}
+
+.room-actions-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 6px;
 }
 
 #btn-sound-toggle.muted {
@@ -3835,8 +3913,13 @@ html.light .slash-menu {
   .sidebar-title-row {
     gap: 8px;
   }
+  .sidebar-brand-lockup {
+    justify-content: flex-start;
+    padding: 0;
+  }
   .brand-title {
-    font-size: 16px;
+    font-size: 20px;
+    letter-spacing: 0.11em;
   }
   .header-actions-mini {
     gap: 5px;

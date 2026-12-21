@@ -3,9 +3,9 @@
 // TESSIRIS by Quasar Labs — Production Real-User Encrypted Communications Controller
 // Zero fake contacts · Zero database · Zero-Knowledge #k= hash-fragment rooms · Real P2P WebRTC
 
-import { sound } from "./sound.js?v=1797834066";
-import { escapeHtml, highlightCode, LANG_EXT_MAP, renderMarkdown } from "./markdown.js?v=1797834066";
-import { initDynamicLighting } from "./fx.js?v=1797834066";
+import { sound } from "./sound.js?v=1797834629";
+import { escapeHtml, highlightCode, LANG_EXT_MAP, renderMarkdown } from "./markdown.js?v=1797834629";
+import { initDynamicLighting } from "./fx.js?v=1797834629";
 import {
   DmIdentity,
   RoomQuantumCipher,
@@ -16,9 +16,9 @@ import {
   generateRoomSecretB64Url,
   isStaticMode,
   toB64,
-} from "./crypto_client.js?v=1797834066";
-import { CallStageController } from "./webrtc_stage.js?v=1797834066";
-import { P2PFileEngine } from "./p2p_transfer.js?v=1797834066";
+} from "./crypto_client.js?v=1797834629";
+import { CallStageController } from "./webrtc_stage.js?v=1797834629";
+import { P2PFileEngine } from "./p2p_transfer.js?v=1797834629";
 
 // Production Cloudflare Workers zero-retention relay URL (RAM-only, 0 bytes stored)
 const DEFAULT_CLOUD_RELAY_URL = "wss://tessiris-github-io.therealrickprime.workers.dev/ws";
@@ -763,6 +763,7 @@ async function handleRelayPacket(data) {
         senderInitials: dec.senderInitials || "TS",
         senderAvatarColor: dec.senderAvatarColor || "grad-emerald",
         text: dec.text || "",
+        forwardedFrom: dec.forwardedFrom || "",
         replyToId: dec.replyToId,
         poll: dec.poll,
         voiceNote: dec.voiceNote,
@@ -777,10 +778,14 @@ async function handleRelayPacket(data) {
       state.messagesByRoom[targetRoomId].push(msg);
       sound.playPop(false);
       if (state.activeRoomId !== targetRoomId) {
+        if (!targetRoom.firstUnreadMsgId) targetRoom.firstUnreadMsgId = msg.id;
         targetRoom.unread += 1;
         if (data.isDm) {
           showToast(`🔐 New Direct Message from ${msg.senderName}`);
         }
+      }
+      if (document.hidden || state.activeRoomId !== targetRoomId) {
+        maybeNotifyIncoming(targetRoom, msg);
       }
       syncDocumentTitle();
       renderFolderRail();
@@ -1730,12 +1735,18 @@ function renderMessages(forceScrollBottom = false) {
             </div>`
           : "";
 
-      return `${dayDividerHtml}
+      const unreadDividerHtml =
+        room.firstUnreadMsgId && room.firstUnreadMsgId === m.id
+          ? `<div class="unread-divider">NEW MESSAGES</div>`
+          : "";
+
+      return `${dayDividerHtml}${unreadDividerHtml}
         <div class="msg-row ${isOut ? "outgoing" : "incoming"} ${isGrouped ? "grouped" : ""}" data-msg-id="${m.id}">
           ${!isOut && !isGrouped ? `<div class="avatar avatar-xs ${m.senderAvatarColor}" data-dm-sender="${escapeHtml(m.senderId)}" data-dm-sender-name="${escapeHtml(m.senderName)}" data-dm-sender-init="${escapeHtml(m.senderInitials)}" data-dm-sender-color="${escapeHtml(m.senderAvatarColor)}" style="cursor:pointer;" title="Click to Direct Message ${escapeHtml(m.senderName)}">${escapeHtml(m.senderInitials)}</div>` : ""}
           <div>
             <div class="msg-bubble">
               ${!isOut && !isGrouped ? `<div class="msg-sender" data-dm-sender="${escapeHtml(m.senderId)}" data-dm-sender-name="${escapeHtml(m.senderName)}" data-dm-sender-init="${escapeHtml(m.senderInitials)}" data-dm-sender-color="${escapeHtml(m.senderAvatarColor)}" style="cursor:pointer;" title="Click to Direct Message ${escapeHtml(m.senderName)}">${escapeHtml(m.senderName)} ${m.senderId !== "quasar-bot-edge" && room.type !== "dm" ? `<span style="font-size:10px;opacity:0.65;font-weight:500;">· DM</span>` : ""}</div>` : ""}
+              ${m.forwardedFrom ? `<div class="msg-forward-tag">↪ Forwarded from ${escapeHtml(m.forwardedFrom)}</div>` : ""}
               ${
                 replyMsg
                   ? `<div class="msg-reply-quote"><strong>${escapeHtml(replyMsg.senderName)}</strong>: ${escapeHtml((replyMsg.text || "Media").slice(0, 72))}</div>`
@@ -1749,14 +1760,15 @@ function renderMessages(forceScrollBottom = false) {
               <div class="msg-footer">
                 ${ttlLeft !== null ? `<span data-expires-at="${m.expiresAt}" style="color:var(--amber);font-weight:700;">🔥 ${ttlLeft}s</span>` : ""}
                 ${m.editedAt ? `<span class="edited-tag">(edited)</span>` : ""}
-                <span>E${m.envelope?.epoch || 1}·#${m.envelope?.messageIndex ?? 0}</span>
+                <span title="Encrypted with ${m.envelope?.cascadeMode ? "Dual AES-256-GCM Cascade" : "AES-256-GCM"} · Epoch #${m.envelope?.epoch || 1}">E${m.envelope?.epoch || 1}·#${m.envelope?.messageIndex ?? 0}</span>
                 <span>${fmtTime(m.timestamp)}</span>
-                ${isOut ? `<span style="color:#67e8f9;font-weight:700;">✓✓</span>` : ""}
+                ${isOut ? `<span style="color:#67e8f9;font-weight:700;" title="Delivered &amp; E2EE Authenticated">✓✓</span>` : ""}
               </div>
             </div>
             <div class="msg-actions">
               <button class="msg-action-btn" data-reply-id="${m.id}">↩ Reply</button>
               <button class="msg-action-btn" data-quick-react="${m.id}">😊 React</button>
+              <button class="msg-action-btn" data-fwd-msg="${m.id}">↪ Forward</button>
               ${m.text ? `<button class="msg-action-btn" data-copy-msg="${m.id}">📋 Copy</button>` : ""}
               ${isOut && m.text ? `<button class="msg-action-btn" data-edit-msg="${m.id}">✏️ Edit</button>` : ""}
               <button class="msg-action-btn" data-inspect-msg="${m.id}">🔐 Ciphertext</button>
@@ -1820,6 +1832,13 @@ function renderMessages(forceScrollBottom = false) {
       state.replyToId = btn.dataset.replyId;
       renderReplyBar();
       $("#message-input").focus();
+    });
+  });
+
+  feed.querySelectorAll("[data-fwd-msg]").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      const target = allMsgs.find((x) => x.id === btn.dataset.fwdMsg);
+      if (target) openForwardModal(target);
     });
   });
 
@@ -2658,7 +2677,48 @@ function renderInspector() {
              </div>`
           : ""
       }
+
+      <div class="info-card">
+        <div class="info-card-title"><span>Channel Controls</span><span>LOCAL</span></div>
+        <div class="room-actions-grid">
+          <button class="btn btn-ghost btn-xs" id="btn-ctrl-export">📄 Export .md</button>
+          <button class="btn btn-ghost btn-xs" id="btn-ctrl-clear">🧹 Clear View</button>
+          <button class="btn btn-ghost btn-xs" id="btn-ctrl-alerts">${isAlertsEnabled() ? "🔔 Alerts: On" : "🔕 Alerts: Off"}</button>
+          ${
+            room.type !== "vault" && state.rooms.length > 2
+              ? `<button class="btn btn-danger btn-xs" id="btn-ctrl-leave">🚪 Leave Room</button>`
+              : `<button class="btn btn-ghost btn-xs" id="btn-ctrl-cmdk">⚡ Commands</button>`
+          }
+        </div>
+      </div>
     `;
+
+    body.querySelector("#btn-ctrl-export")?.addEventListener("click", () => exportRoomTranscript(room));
+    body.querySelector("#btn-ctrl-clear")?.addEventListener("click", () => {
+      state.messagesByRoom[room.id] = [];
+      room.firstUnreadMsgId = null;
+      renderMessages(true);
+      renderSidebar();
+      showToast("Cleared local chat view");
+    });
+    body.querySelector("#btn-ctrl-alerts")?.addEventListener("click", async () => {
+      await toggleDesktopAlerts();
+      renderInspector();
+    });
+    body.querySelector("#btn-ctrl-cmdk")?.addEventListener("click", () => openCommandPalette());
+    body.querySelector("#btn-ctrl-leave")?.addEventListener("click", async () => {
+      if (room.type === "vault") return;
+      state.rooms = state.rooms.filter((x) => x.id !== room.id);
+      delete state.messagesByRoom[room.id];
+      const next = state.rooms[0];
+      if (next) {
+        state.activeRoomId = next.id;
+        await ensureRoomCipher(next);
+        connectActiveRoomRelay();
+      }
+      renderAll();
+      showToast(`Left ${room.name}`);
+    });
 
     body.querySelector("#members-edit-me")?.addEventListener("click", () => openPresenceModal(false));
     body.querySelector("#members-copy-invite")?.addEventListener("click", () => copyCurrentInviteLink());
@@ -3043,11 +3103,12 @@ function renderInspector() {
 }
 
 // --- Core Real Multi-User Actions ---
-async function sendMessage({ text = "", voiceNote = null, attachment = null, poll = null } = {}) {
+async function sendMessage({ text = "", voiceNote = null, attachment = null, poll = null, forwardedFrom = "" } = {}) {
   const room = getActiveRoom();
   if (!room) return;
   const trimmed = text.trim();
   if (!trimmed && !voiceNote && !attachment && !poll) return;
+  room.firstUnreadMsgId = null;
 
   const cipher = await ensureRoomCipher(room);
   const replyToId = state.replyToId;
@@ -3060,6 +3121,7 @@ async function sendMessage({ text = "", voiceNote = null, attachment = null, pol
     senderInitials: state.profile.initials,
     senderAvatarColor: state.profile.avatarColor,
     text: trimmed,
+    forwardedFrom,
     replyToId,
     voiceNote,
     attachment,
@@ -3076,6 +3138,7 @@ async function sendMessage({ text = "", voiceNote = null, attachment = null, pol
     senderInitials: state.profile.initials,
     senderAvatarColor: state.profile.avatarColor,
     text: trimmed,
+    forwardedFrom,
     replyToId,
     voiceNote,
     attachment,
@@ -4605,6 +4668,120 @@ async function init() {
       }
     }
   });
+}
+
+function isAlertsEnabled() {
+  try {
+    return localStorage.getItem("tessiris_alerts") === "1" && typeof Notification !== "undefined" && Notification.permission === "granted";
+  } catch {
+    return false;
+  }
+}
+
+async function toggleDesktopAlerts() {
+  if (typeof Notification === "undefined") {
+    showToast("Browser desktop notifications are not supported here");
+    return;
+  }
+  if (isAlertsEnabled()) {
+    try { localStorage.setItem("tessiris_alerts", "0"); } catch {}
+    showToast("🔕 Background alerts disabled");
+    return;
+  }
+  const perm = Notification.permission === "granted" ? "granted" : await Notification.requestPermission();
+  if (perm === "granted") {
+    try { localStorage.setItem("tessiris_alerts", "1"); } catch {}
+    showToast("🔔 Privacy-first background alerts enabled (zero plaintext leaked)");
+  } else {
+    showToast("Notification permission declined in browser settings");
+  }
+}
+
+function maybeNotifyIncoming(targetRoom, msg) {
+  if (!isAlertsEnabled()) return;
+  try {
+    const n = new Notification(`TESSIRIS · ${targetRoom.name}`, {
+      body: `New encrypted message from ${msg.senderName}`,
+      icon: "./assets/tessiris-mark-192.png",
+      tag: `tessiris-${targetRoom.id}`,
+    });
+    n.onclick = async () => {
+      window.focus();
+      state.directoryOpen = false;
+      $("#rooms-hub-overlay")?.classList.add("hidden");
+      state.activeRoomId = targetRoom.id;
+      targetRoom.unread = 0;
+      await ensureRoomCipher(targetRoom);
+      connectActiveRoomRelay();
+      renderAll();
+      n.close();
+    };
+  } catch {}
+}
+
+function exportRoomTranscript(room) {
+  if (!room) return;
+  const msgs = state.messagesByRoom[room.id] || [];
+  const md = [
+    `# TESSIRIS Transcript — ${room.name} (#${room.id})`,
+    `Exported locally on ${new Date().toLocaleString()} · Zero-Retention E2EE`,
+    "",
+    ...msgs.map((m) => `**[${fmtTime(m.timestamp)}] ${m.senderName}:** ${m.text || (m.attachment ? `[Attachment: ${m.attachment.name}]` : "[Media]")}`),
+  ].join("\n\n");
+  downloadTextFile(`tessiris-${room.id}-transcript.md`, md);
+  showToast(`📄 Exported ${msgs.length} messages to Markdown`);
+}
+
+function openForwardModal(sourceMsg) {
+  const targets = state.rooms.filter((r) => r.id !== sourceMsg.roomId);
+  openModal(`
+    <div class="modal-head">
+      <h3 class="modal-title">↪ Forward Encrypted Message</h3>
+      <button class="icon-btn-sm" data-close-modal>&times;</button>
+    </div>
+    <div class="info-card" style="margin-bottom:12px;font-size:12px;color:var(--text-secondary);">
+      <strong style="color:var(--cyan);">${escapeHtml(sourceMsg.senderName)}:</strong>
+      ${escapeHtml((sourceMsg.text || (sourceMsg.attachment ? `📎 ${sourceMsg.attachment.name}` : "Encrypted Media")).slice(0, 140))}
+    </div>
+    <div class="cmdk-list">
+      ${targets
+        .map(
+          (r) => `
+        <button type="button" class="cmdk-item" data-fwd-target="${escapeHtml(r.id)}">
+          <div class="cmdk-item-left">
+            <div class="avatar avatar-xs ${r.avatarColor || "grad-cyan"}">${escapeHtml(r.initials || "TS")}</div>
+            <div>
+              <div class="cmdk-item-title">${escapeHtml(r.name)}</div>
+              <div class="cmdk-item-sub">${r.type === "dm" ? "Direct Private Message" : `#${escapeHtml(r.id)}`}</div>
+            </div>
+          </div>
+          <span class="cmdk-kbd">Send ↪</span>
+        </button>`
+        )
+        .join("")}
+    </div>
+  `);
+
+  $("#modal-card")
+    .querySelectorAll("[data-fwd-target]")
+    .forEach((btn) => {
+      btn.addEventListener("click", async () => {
+        const dest = state.rooms.find((x) => x.id === btn.dataset.fwdTarget);
+        if (!dest) return;
+        closeModal();
+        const prevRoomId = state.activeRoomId;
+        state.activeRoomId = dest.id;
+        await ensureRoomCipher(dest);
+        connectActiveRoomRelay();
+        await sendMessage({
+          text: sourceMsg.text || "",
+          attachment: sourceMsg.attachment || null,
+          forwardedFrom: sourceMsg.senderName,
+        });
+        renderAll();
+        showToast(`↪ Re-encrypted & forwarded to ${dest.name}`);
+      });
+    });
 }
 
 function syncDocumentTitle() {
