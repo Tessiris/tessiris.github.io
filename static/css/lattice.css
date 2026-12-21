@@ -184,8 +184,9 @@ html, body {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: 26px;
-  height: 26px;
+  width: 21px;
+  height: 21px;
+  flex-shrink: 0;
   background: transparent;
   border: none;
   text-decoration: none;
@@ -210,17 +211,17 @@ html.light .quasar-emblem-link img {
 }
 
 .mobile-brand-mark {
-  display: none;
-  width: 30px;
-  height: 30px;
+  display: none !important;
+  width: 28px;
+  height: 28px;
   object-fit: contain;
   filter: drop-shadow(0 0 8px rgba(56, 232, 255, 0.34));
 }
 .mobile-only-btn {
-  display: none;
+  display: none !important;
 }
 .mobile-bottom-nav {
-  display: none;
+  display: none !important;
 }
 
 .quasar-tag {
@@ -3819,60 +3820,102 @@ html.light .slash-menu {
    Telegram/Signal-grade 2-screen touch UI with Bottom Nav & Keyboard-Safe 100dvh
    ============================================================================ */
 @media (max-width: 860px) {
+  html,
+  body {
+    width: 100%;
+    max-width: 100vw;
+    height: 100dvh;
+    overflow: hidden;
+    position: fixed;
+    inset: 0;
+  }
+
   .app-shell,
   .app-shell.inspector-closed {
-    grid-template-columns: minmax(0, 1fr);
+    display: block;
+    position: relative;
     width: 100vw;
+    max-width: 100vw;
     height: 100dvh;
+    overflow: hidden;
   }
 
-  /* Hide desktop left rail on phones — replaced cleanly by native Android Bottom Nav Bar! */
-  .nav-rail {
+  /* Hide desktop-only controls on phones */
+  .nav-rail,
+  .desktop-only-btn,
+  .kbd-hint-btn,
+  .mobile-backdrop {
     display: none !important;
   }
-  .mobile-menu-btn {
-    display: inline-flex;
-    width: 36px;
-    height: 36px;
-    font-size: 17px;
-    font-weight: 700;
+  .mobile-brand-mark {
+    display: block !important;
+    width: 28px;
+    height: 28px;
     flex-shrink: 0;
   }
-  .mobile-brand-mark {
-    display: block;
-  }
-  .mobile-only-btn {
-    display: inline-flex;
-  }
-  .kbd-hint-btn {
-    display: none;
+  .mobile-only-btn:not(.hidden) {
+    display: inline-flex !important;
   }
 
-  /* Full-Screen Native Chats & Rooms Hub Screen when mobile-drawer-open */
+  /* Screen 1: Full-Screen Native Chats & Rooms Hub (default screen on mobile!) */
   .sidebar-pane {
     position: fixed;
     inset: 0;
     width: 100vw;
+    max-width: 100vw;
     height: 100dvh;
     z-index: 36;
     border-right: none;
-    transform: translateX(-102%);
+    display: flex;
+    flex-direction: column;
+    transform: translateX(-100%);
+    pointer-events: none;
     transition: transform 0.24s cubic-bezier(0.22, 1, 0.36, 1);
     padding-top: env(safe-area-inset-top, 0px);
   }
   .app-shell.mobile-drawer-open .sidebar-pane {
     transform: translateX(0);
+    pointer-events: auto;
+  }
+  .sidebar-header {
+    padding: 12px 12px 10px;
+    gap: 8px;
+  }
+  .sidebar-title-row {
+    gap: 8px;
+  }
+  .brand-title {
+    font-size: 16px;
+  }
+  .header-actions-mini {
+    gap: 5px;
+    flex-shrink: 0;
+  }
+  .header-actions-mini .icon-btn {
+    width: 34px;
+    height: 34px;
+    font-size: 15px;
+  }
+  .sidebar-list {
+    flex: 1;
+    min-height: 0;
+    padding: 8px 10px;
+    -webkit-overflow-scrolling: touch;
+  }
+  .chat-item {
+    padding: 11px 10px;
   }
   .sidebar-legal-foot {
-    padding: 6px 14px !important;
+    padding: 5px 14px !important;
+    font-size: 10px !important;
   }
 
   /* Native Android Bottom Navigation Bar inside Chats/Rooms Hub */
   .mobile-bottom-nav {
-    display: grid;
-    grid-template-columns: repeat(5, 1fr);
+    display: grid !important;
+    grid-template-columns: repeat(5, minmax(0, 1fr));
     gap: 4px;
-    padding: 7px 8px calc(8px + env(safe-area-inset-bottom, 0px));
+    padding: 6px 6px calc(8px + env(safe-area-inset-bottom, 0px));
     background: var(--bg-panel);
     border-top: 1px solid var(--border-subtle);
     flex-shrink: 0;
@@ -3884,7 +3927,7 @@ html.light .slash-menu {
     align-items: center;
     justify-content: center;
     gap: 2px;
-    padding: 6px 4px;
+    padding: 6px 2px;
     border-radius: 12px;
     border: 1px solid transparent;
     background: transparent;
@@ -3905,29 +3948,65 @@ html.light .slash-menu {
   }
   .mob-nav-btn .rail-badge {
     top: 2px;
-    right: 10px;
+    right: 8px;
   }
 
-  /* Crisp Mobile Chat Header — Zero Horizontal Overflow! */
+  /* Screen 2: Full-Screen Active Chat Canvas — Pinned 100% to 100dvh! */
+  .chat-pane {
+    position: fixed;
+    inset: 0;
+    width: 100vw;
+    max-width: 100vw;
+    height: 100dvh;
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+    z-index: 20;
+  }
+
+  /* Crisp Single-Row Mobile Chat Header — Zero Horizontal Overflow! */
   .chat-header {
     padding: calc(8px + env(safe-area-inset-top, 0px)) 10px 8px;
-    gap: 8px;
-    flex-wrap: wrap;
+    gap: 6px;
+    flex-wrap: nowrap;
+    flex-shrink: 0;
+    width: 100%;
+    max-width: 100vw;
   }
   .chat-header-left {
-    gap: 8px;
-    flex: 1;
+    gap: 7px;
+    flex: 1 1 0%;
     min-width: 0;
+    overflow: hidden;
+  }
+  .mobile-menu-btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 3px;
+    width: auto;
+    height: 34px;
+    padding: 0 9px;
+    font-size: 12.5px;
+    font-weight: 700;
+    flex-shrink: 0;
+    color: var(--cyan);
+    border-color: var(--border-strong);
   }
   .chat-header-left .avatar-md {
-    width: 36px;
-    height: 36px;
-    font-size: 13px;
-    border-radius: 11px;
+    width: 34px;
+    height: 34px;
+    font-size: 12px;
+    border-radius: 10px;
+  }
+  .chat-header-info {
+    flex: 1 1 0%;
+    min-width: 0;
+    overflow: hidden;
   }
   .chat-header-name {
-    font-size: 14.5px;
-    gap: 5px;
+    font-size: 14px;
+    gap: 4px;
     white-space: nowrap;
     overflow: hidden;
     text-overflow: ellipsis;
@@ -3936,39 +4015,52 @@ html.light .slash-menu {
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
+    min-width: 0;
   }
-  /* Tuck secondary header chips cleanly so room title & call buttons never squish */
   #btn-open-safety-modal,
   #btn-hdr-members {
     display: none !important;
   }
   .chat-header-sub {
-    font-size: 11px;
+    font-size: 10.5px;
     white-space: nowrap;
     overflow: hidden;
     text-overflow: ellipsis;
     flex-wrap: nowrap;
+    margin-top: 1px;
   }
   .chat-header-actions {
-    gap: 5px;
+    gap: 4px;
+    flex-shrink: 0;
   }
   .chat-header-actions .timer-select,
-  #btn-hdr-invite {
+  #btn-hdr-invite,
+  #btn-toggle-inchat-search {
     display: none !important;
   }
   .chat-header-actions .icon-btn {
-    width: 35px;
-    height: 35px;
+    width: 34px;
+    height: 34px;
+    font-size: 15px;
   }
 
   /* Mobile Messages Feed & Bubbles */
   .messages-feed {
+    flex: 1 1 0%;
+    min-height: 0;
     padding: 12px 10px;
-    gap: 11px;
+    gap: 10px;
+    overflow-y: auto;
+    overflow-x: hidden;
     -webkit-overflow-scrolling: touch;
   }
+  .system-banner {
+    max-width: 100%;
+    padding: 10px 12px;
+    font-size: 11px;
+  }
   .msg-row {
-    max-width: 89%;
+    max-width: 90%;
     gap: 7px;
   }
   .msg-row.grouped.incoming {
@@ -3976,7 +4068,8 @@ html.light .slash-menu {
   }
   .msg-bubble {
     padding: 9px 12px;
-    min-width: 110px;
+    min-width: 96px;
+    max-width: 100%;
   }
   .msg-actions {
     opacity: 0.92;
@@ -3987,57 +4080,73 @@ html.light .slash-menu {
   .video-shell {
     max-width: 100%;
   }
-  .sonic-deck {
-    min-width: 0;
-    width: 100%;
-    max-width: 100%;
-  }
+  .sonic-deck,
   .poll-card,
   .voice-card,
   .doc-vault-card {
     min-width: 0;
     width: 100%;
+    max-width: 100%;
   }
 
-  /* Keyboard-Safe Mobile Composer Dock (Single-Line Scrollable Toolbar + 16px No-Zoom Textarea) */
+  /* Keyboard-Safe Mobile Composer Dock (Zero Right-Edge Clipping on 360px Phones!) */
   .composer-dock {
-    padding: 7px 9px calc(9px + env(safe-area-inset-bottom, 0px));
+    padding: 6px 8px calc(8px + env(safe-area-inset-bottom, 0px));
     gap: 6px;
+    flex-shrink: 0;
+    width: 100%;
+    max-width: 100vw;
   }
   .composer-toolbar {
     flex-wrap: nowrap;
     overflow-x: auto;
     scrollbar-width: none;
-    gap: 6px;
+    gap: 5px;
     padding-bottom: 1px;
   }
   .composer-toolbar::-webkit-scrollbar {
     display: none;
   }
-  .cipher-pill,
+  .cipher-pill {
+    display: none;
+  }
   .mini-pill-btn {
     flex-shrink: 0;
     white-space: nowrap;
+    padding: 4px 8px;
+    font-size: 11px;
   }
   .composer-row {
-    gap: 5px;
+    display: flex;
     align-items: center;
+    gap: 4px;
+    width: 100%;
+    max-width: 100%;
   }
   .composer-row textarea {
+    flex: 1 1 0%;
+    min-width: 0;
+    width: 0;
     font-size: 16px;
     padding: 8px 11px;
     min-height: 38px;
-    max-height: 104px;
-    border-radius: 18px;
+    max-height: 96px;
+    border-radius: 19px;
   }
   .composer-row .icon-btn {
-    width: 36px;
-    height: 36px;
+    width: 32px;
+    height: 32px;
+    border-radius: 9px;
     flex-shrink: 0;
+    padding: 0;
+  }
+  .composer-row .icon-btn svg {
+    width: 15px;
+    height: 15px;
   }
   .send-btn {
-    width: 38px;
-    height: 38px;
+    width: 36px;
+    height: 36px;
     border-radius: 999px;
     flex-shrink: 0;
   }
@@ -4050,7 +4159,7 @@ html.light .slash-menu {
     right: 6px !important;
     width: auto !important;
     max-width: none !important;
-    bottom: 50px;
+    bottom: 48px;
   }
   .emoji-grid {
     grid-template-columns: repeat(7, 1fr);
@@ -4058,25 +4167,50 @@ html.light .slash-menu {
 
   /* Full-Screen Slide-Over Inspector (Members / Media Vault / PQ Keys) */
   .inspector-pane {
+    position: fixed;
+    inset: 0;
     width: 100vw;
-    max-width: 420px;
+    max-width: 100vw;
+    height: 100dvh;
     z-index: 44;
+    border-left: none;
     padding-top: env(safe-area-inset-top, 0px);
     padding-bottom: env(safe-area-inset-bottom, 0px);
+    transform: translateX(0);
+    transition: transform 0.22s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.18s ease;
+  }
+  .app-shell.inspector-closed .inspector-pane {
+    transform: translateX(102%);
+    opacity: 0;
+    pointer-events: none;
   }
   .inspector-header .icon-btn-sm {
     width: 36px;
     height: 36px;
     font-size: 24px;
     background: var(--bg-elevated);
+    border: 1px solid var(--border-strong);
   }
 
   /* Full-Screen Public Rooms Directory on Phones */
+  .rooms-hub-overlay {
+    position: fixed;
+    inset: 0;
+    width: 100vw;
+    height: 100dvh;
+    z-index: 38;
+    padding-top: env(safe-area-inset-top, 0px);
+    padding-bottom: env(safe-area-inset-bottom, 0px);
+  }
   .rooms-hub-header,
   .rooms-hub-filters,
   .rooms-hub-grid {
-    padding-left: 14px;
-    padding-right: 14px;
+    padding-left: 12px;
+    padding-right: 12px;
+  }
+  .rooms-hub-header {
+    padding-top: 12px;
+    padding-bottom: 12px;
   }
   .rooms-hub-filters .search-box {
     width: 100% !important;
@@ -4098,7 +4232,7 @@ html.light .slash-menu {
     font-size: 16px;
   }
   .code-studio-editor-wrap {
-    height: 170px;
+    height: 160px;
   }
 
   /* Mobile HD Video Meetings — Clean Vertical Stack & Thumb Dock */
@@ -4122,14 +4256,14 @@ html.light .slash-menu {
   }
 
   .scroll-bottom-pill {
-    right: 12px;
-    bottom: 104px;
+    right: 10px;
+    bottom: 96px;
     font-size: 11.5px;
     padding: 6px 12px;
   }
   .toast-stack {
-    left: 12px;
-    right: 12px;
-    bottom: 76px;
+    left: 10px;
+    right: 10px;
+    bottom: 72px;
   }
 }

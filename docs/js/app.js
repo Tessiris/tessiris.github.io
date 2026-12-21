@@ -3,9 +3,9 @@
 // TESSIRIS by Quasar Labs — Production Real-User Encrypted Communications Controller
 // Zero fake contacts · Zero database · Zero-Knowledge #k= hash-fragment rooms · Real P2P WebRTC
 
-import { sound } from "./sound.js?v=1797831778";
-import { escapeHtml, highlightCode, LANG_EXT_MAP, renderMarkdown } from "./markdown.js?v=1797831778";
-import { initDynamicLighting } from "./fx.js?v=1797831778";
+import { sound } from "./sound.js?v=1797833440";
+import { escapeHtml, highlightCode, LANG_EXT_MAP, renderMarkdown } from "./markdown.js?v=1797833440";
+import { initDynamicLighting } from "./fx.js?v=1797833440";
 import {
   DmIdentity,
   RoomQuantumCipher,
@@ -16,9 +16,9 @@ import {
   generateRoomSecretB64Url,
   isStaticMode,
   toB64,
-} from "./crypto_client.js?v=1797831778";
-import { CallStageController } from "./webrtc_stage.js?v=1797831778";
-import { P2PFileEngine } from "./p2p_transfer.js?v=1797831778";
+} from "./crypto_client.js?v=1797833440";
+import { CallStageController } from "./webrtc_stage.js?v=1797833440";
+import { P2PFileEngine } from "./p2p_transfer.js?v=1797833440";
 
 // Production Cloudflare Workers zero-retention relay URL (RAM-only, 0 bytes stored)
 const DEFAULT_CLOUD_RELAY_URL = "wss://tessiris-github-io.therealrickprime.workers.dev/ws";
@@ -843,6 +843,7 @@ function renderProfileBadges() {
 
 function renderFolderRail() {
   const rail = $("#folder-rail");
+  const totalUnread = state.rooms.reduce((s, r) => s + (r.unread || 0), 0);
   rail.innerHTML = FOLDERS.map((f) => {
     const unread = state.rooms
       .filter((r) => f.id === "all" || (f.id === "rooms" && r.type !== "vault") || (f.id === "vault" && r.type === "vault"))
@@ -1434,7 +1435,7 @@ function renderChatHeader() {
 
   header.innerHTML = `
     <div class="chat-header-left">
-      <button type="button" class="icon-btn mobile-menu-btn" id="btn-mobile-drawer" title="Back to Chats &amp; Rooms">←</button>
+      <button type="button" class="icon-btn mobile-menu-btn" id="btn-mobile-drawer" title="Back to Chats &amp; Rooms">← Chats</button>
       <div class="avatar avatar-md ${room.avatarColor}">${escapeHtml(room.initials)}</div>
       <div class="chat-header-info">
         <div class="chat-header-name">
@@ -3884,6 +3885,10 @@ async function init() {
   state.bootstrap = await apiBootstrap();
   await initRooms();
   $("#app")?.classList.toggle("inspector-closed", !state.inspectorOpen);
+  // On phones (<= 860px), start on the native Telegram-style Chats & Rooms Hub with Bottom Nav unless opened via a direct #room= invite link
+  if (window.innerWidth <= 860 && !location.hash.includes("room=")) {
+    setMobileDrawer(true);
+  }
   renderAll();
   connectActiveRoomRelay();
   fetchPublicDirectory();
@@ -4452,6 +4457,8 @@ async function init() {
   $("#relay-status-pill").addEventListener("click", openRelayInviteModal);
   $("#btn-sim-incoming-call").addEventListener("click", () => launchActiveRoomMeeting("audio"));
   $("#btn-profile-menu").addEventListener("click", () => openPresenceModal(false));
+  $("#btn-mobile-profile")?.addEventListener("click", () => openPresenceModal(false));
+  $("#btn-mob-invite")?.addEventListener("click", () => copyCurrentInviteLink());
   $("#btn-edit-mood").addEventListener("click", () => openPresenceModal(false));
   $("#btn-open-legal")?.addEventListener("click", openLegalModal);
 
