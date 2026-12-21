@@ -184,14 +184,13 @@ html, body {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: 15px;
-  height: 15px;
+  width: 19px;
+  height: 19px;
   flex-shrink: 0;
-  margin-top: 1px;
   background: transparent;
   border: none;
   text-decoration: none;
-  opacity: 0.92;
+  opacity: 0.96;
   transition: transform 0.2s ease, opacity 0.2s ease, filter 0.2s ease;
 }
 .quasar-emblem-link img {
@@ -400,19 +399,19 @@ html.light .quasar-emblem-link img {
 }
 
 .sidebar-header {
-  padding: 14px 14px 12px;
+  padding: 15px 14px 12px;
   border-bottom: 1px solid var(--border-subtle);
   display: flex;
   flex-direction: column;
-  gap: 9px;
+  gap: 10px;
 }
 
 .sidebar-brand-lockup {
   display: flex;
   align-items: center;
-  justify-content: center;
+  justify-content: flex-start;
   gap: 7px;
-  padding: 2px 0 3px;
+  padding: 0;
 }
 
 .sidebar-title-row {
@@ -425,11 +424,11 @@ html.light .quasar-emblem-link img {
 .brand-title {
   margin: 0;
   font-family: var(--font-display);
-  font-size: 24px;
-  line-height: 1;
+  font-size: 18px;
+  line-height: 1.1;
   font-weight: 800;
-  letter-spacing: 0.14em;
-  background: linear-gradient(92deg, #38e8ff 0%, #60a5fa 52%, #34d399 100%);
+  letter-spacing: 0.09em;
+  background: linear-gradient(92deg, #38e8ff 0%, #60a5fa 56%, #818cf8 100%);
   -webkit-background-clip: text;
   -webkit-text-fill-color: transparent;
 }
@@ -3918,8 +3917,8 @@ html.light .slash-menu {
     padding: 0;
   }
   .brand-title {
-    font-size: 20px;
-    letter-spacing: 0.11em;
+    font-size: 17px;
+    letter-spacing: 0.08em;
   }
   .header-actions-mini {
     gap: 5px;
