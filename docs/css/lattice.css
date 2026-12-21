@@ -138,9 +138,9 @@ html, body {
 }
 
 .glass-panel {
-  background: color-mix(in srgb, var(--bg-panel) 84%, transparent);
-  backdrop-filter: blur(18px);
-  -webkit-backdrop-filter: blur(18px);
+  background: color-mix(in srgb, var(--bg-panel) 91%, transparent);
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
 }
 
 /* ============================================================================
@@ -1835,14 +1835,14 @@ html.light .mono-box {
   50% { box-shadow: 0 0 26px rgba(56, 232, 255, 0.44), inset 0 0 18px rgba(16, 185, 129, 0.2); }
 }
 
-/* Living Subtle Nebula Drift on Chat Canvas */
+/* Crisp Static Nebula Canvas (0% idle GPU repaint in Firefox/Chrome/Android) */
 .lattice-grid-bg {
-  animation: ambientDrift 24s ease-in-out infinite;
+  animation: none;
 }
 
-/* Live Relay Sonar Pulse */
+/* Live Relay Sonar Pulse (lightweight indicator dot) */
 .status-pulse {
-  animation: statusSonar 2.2s cubic-bezier(0.22, 1, 0.36, 1) infinite;
+  animation: statusSonar 2.8s ease-out infinite;
 }
 
 /* Brand Logo Subtle Quantum Silhouette Glow (Zero Box) */
@@ -1885,20 +1885,17 @@ html.light .mono-box {
   isolation: isolate;
 }
 
-/* Orbiting luminous ridge comet around perimeter using CSS border-masking */
-.rail-btn.active::before,
+/* Orbiting luminous ridge comet around perimeter STRICTLY ON HOVER (0% idle GPU!) */
 .rail-btn:hover::before,
-.chat-item.active::before,
+.chat-item:hover::before,
 .btn:hover::before,
 .icon-btn:hover::before,
 .icon-btn-sm:hover::before,
 .tab-btn:hover::before,
-.tab-btn.active::before,
 .mini-pill-btn:hover::before,
 .cipher-pill:hover::before,
 .e2ee-chip:hover::before,
 .filter-pill:hover::before,
-.filter-pill.active::before,
 .attach-menu-item:hover::before,
 .room-dir-card:hover::before,
 .send-btn:hover::before {
@@ -1923,20 +1920,11 @@ html.light .mono-box {
   mask-composite: exclude;
   pointer-events: none;
   z-index: 4;
-  animation: orbitBeam 2.4s linear infinite;
+  animation: orbitBeam 1.9s linear infinite;
 }
 
 .rail-btn.active {
-  animation: haloBreathe 3.2s ease-in-out infinite;
-}
-
-.rail-btn:hover::before,
-.tab-btn:hover::before,
-.icon-btn:hover::before,
-.btn:hover::before,
-.mini-pill-btn:hover::before,
-.send-btn:hover::before {
-  animation-duration: 1.75s;
+  box-shadow: 0 0 14px var(--beam-glow), inset 0 0 12px var(--spotlight-a);
 }
 
 /* Soft pulsing outer halo when hovering right-side & action controls */
@@ -1970,15 +1958,26 @@ html.light .mono-box {
 }
 
 /* ============================================================================
-   2. Heartbeat Monitor Pulse Along Base Ridge (Active Rail, Active Chat, Right Tabs, CTAs)
+   2. Crisp Active Base Ridge & Hover Heartbeat Sweep (Zero Idle GPU Repaints!)
    ============================================================================ */
 .rail-btn.active::after,
 .chat-item.active::after,
-.tab-btn.active::after,
+.tab-btn.active::after {
+  content: "";
+  position: absolute;
+  left: 14%;
+  right: 14%;
+  bottom: 0;
+  height: 2px;
+  border-radius: 999px;
+  background: linear-gradient(90deg, transparent 0%, var(--beam-b) 50%, var(--beam-c) 80%, transparent 100%);
+  pointer-events: none;
+  z-index: 3;
+}
+
 .btn-primary::after,
 .btn-quantum::after,
-.btn-ghost::after,
-.cipher-pill::after {
+.btn-ghost::after {
   content: "";
   position: absolute;
   left: 10%;
@@ -1986,18 +1985,10 @@ html.light .mono-box {
   bottom: 0;
   height: 2px;
   border-radius: 999px;
-  background: linear-gradient(
-    90deg,
-    transparent 0%,
-    var(--beam-a) 25%,
-    var(--beam-b) 50%,
-    var(--beam-c) 68%,
-    transparent 100%
-  );
-  filter: drop-shadow(0 0 6px var(--beam-glow));
+  background: linear-gradient(90deg, transparent 0%, var(--beam-a) 25%, var(--beam-b) 50%, var(--beam-c) 68%, transparent 100%);
   pointer-events: none;
   z-index: 3;
-  animation: heartbeatSweep 2.6s cubic-bezier(0.4, 0, 0.2, 1) infinite;
+  opacity: 0;
 }
 
 .rail-btn.active,
@@ -2009,21 +2000,14 @@ html.light .mono-box {
   overflow: hidden;
 }
 
-.btn-primary::after,
-.btn-quantum::after,
-.btn-ghost::after {
-  opacity: 0;
-  animation: none;
-}
-
 .btn-primary:hover::after,
 .btn-quantum:hover::after,
 .btn-ghost:hover::after {
   opacity: 1;
-  animation: heartbeatSweep 1.55s cubic-bezier(0.4, 0, 0.2, 1) infinite;
+  animation: heartbeatSweep 1.5s cubic-bezier(0.4, 0, 0.2, 1) infinite;
 }
 
-/* Subtle Heartbeat Carrier Line along top of Composer Dock */
+/* Crisp Accent Ridge along top of Composer Dock (zero continuous repaint) */
 .composer-dock {
   position: relative;
   overflow: hidden;
@@ -2032,13 +2016,11 @@ html.light .mono-box {
   content: "";
   position: absolute;
   top: 0;
-  left: 0;
-  width: 38%;
+  left: 18%;
+  right: 18%;
   height: 1.5px;
-  background: linear-gradient(90deg, transparent, var(--beam-b), var(--beam-c), transparent);
-  filter: drop-shadow(0 0 6px var(--beam-glow));
+  background: linear-gradient(90deg, transparent, var(--beam-a), var(--beam-b), var(--beam-c), transparent);
   pointer-events: none;
-  animation: heartbeatSweep 4.8s ease-in-out infinite;
 }
 
 /* ============================================================================
@@ -2760,13 +2742,7 @@ html.light .mono-box {
   background: var(--bg-active);
   color: var(--cyan);
   border-color: var(--cyan);
-  box-shadow: 0 6px 18px var(--beam-glow), inset 0 0 14px var(--spotlight-a);
-  animation: mediaPulseRing 2.8s ease-in-out infinite;
-}
-
-.media-filter-btn.active::before {
-  opacity: 1;
-  animation: orbitBeam 2.2s linear infinite;
+  box-shadow: 0 4px 14px var(--beam-glow), inset 0 0 12px var(--spotlight-a);
 }
 
 .media-count-badge {
@@ -3132,7 +3108,7 @@ html.light .tab-count-dot {
   }
 }
 
-/* Whisper-soft continuous sapphire-blue interior on unselected top buttons */
+/* Whisper-soft static sapphire-blue inner mist on unselected top buttons (0% idle GPU!) */
 .chat-header-actions .icon-btn:not(.active):not(:hover),
 .chat-header-actions .btn:not(.active):not(:hover),
 .chat-header-actions .timer-select:not(:focus):not(:hover),
@@ -3141,14 +3117,11 @@ html.light .tab-count-dot {
 #btn-open-safety-modal:not(.active):not(:hover),
 .inspector-tabs .tab-btn:not(.active):not(:hover) {
   background-image:
-    radial-gradient(66% 66% at 32% 35%, rgba(59, 130, 246, 0.13) 0%, rgba(37, 99, 235, 0.045) 48%, transparent 78%),
-    radial-gradient(70% 70% at 70% 68%, rgba(99, 102, 241, 0.095) 0%, rgba(56, 189, 248, 0.035) 52%, transparent 80%);
-  background-size: 210% 210%, 210% 210%;
-  background-repeat: no-repeat;
+    radial-gradient(75% 75% at 28% 30%, rgba(59, 130, 246, 0.13) 0%, rgba(37, 99, 235, 0.045) 52%, transparent 82%),
+    radial-gradient(75% 75% at 75% 72%, rgba(99, 102, 241, 0.095) 0%, rgba(56, 189, 248, 0.035) 55%, transparent 84%);
   box-shadow:
     inset 0 0 8px rgba(59, 130, 246, 0.08),
     inset 0 0 3px rgba(99, 102, 241, 0.05);
-  animation: mysticalMistDrift 15s linear infinite;
 }
 
 /* Crisp selected state for top toggle buttons */
@@ -3160,24 +3133,6 @@ html.light .tab-count-dot {
   box-shadow: 0 0 14px var(--beam-glow), inset 0 0 10px var(--spotlight-a);
 }
 
-/* Staggered phase offsets so each button's inner mist flows independently */
-.chat-header-actions > :nth-child(1),
-.header-actions-mini > :nth-child(1),
-.inspector-tabs > :nth-child(1) { animation-delay: 0s; }
-.chat-header-actions > :nth-child(2),
-.header-actions-mini > :nth-child(2),
-.inspector-tabs > :nth-child(2) { animation-delay: -2.6s; }
-.chat-header-actions > :nth-child(3),
-.header-actions-mini > :nth-child(3),
-.inspector-tabs > :nth-child(3) { animation-delay: -5.2s; }
-.chat-header-actions > :nth-child(4),
-.inspector-tabs > :nth-child(4) { animation-delay: -7.8s; }
-.chat-header-actions > :nth-child(5),
-.inspector-tabs > :nth-child(5) { animation-delay: -10.4s; }
-.chat-header-actions > :nth-child(6) { animation-delay: -12.6s; }
-#btn-hdr-members { animation-delay: -3.8s; }
-#btn-open-safety-modal { animation-delay: -6.9s; }
-
 /* Light mode tuned ultra-subtle sapphire-cobalt inner mist */
 html.light .chat-header-actions .icon-btn:not(.active):not(:hover),
 html.light .chat-header-actions .btn:not(.active):not(:hover),
@@ -3187,14 +3142,11 @@ html.light #btn-hdr-members:not(.active):not(:hover),
 html.light #btn-open-safety-modal:not(.active):not(:hover),
 html.light .inspector-tabs .tab-btn:not(.active):not(:hover) {
   background-image:
-    radial-gradient(66% 66% at 32% 35%, rgba(37, 99, 235, 0.075) 0%, rgba(59, 130, 246, 0.025) 50%, transparent 78%),
-    radial-gradient(70% 70% at 70% 68%, rgba(79, 70, 229, 0.055) 0%, rgba(2, 132, 199, 0.025) 52%, transparent 80%);
-  background-size: 210% 210%, 210% 210%;
-  background-repeat: no-repeat;
+    radial-gradient(75% 75% at 28% 30%, rgba(37, 99, 235, 0.075) 0%, rgba(59, 130, 246, 0.025) 52%, transparent 82%),
+    radial-gradient(75% 75% at 75% 72%, rgba(79, 70, 229, 0.055) 0%, rgba(2, 132, 199, 0.025) 55%, transparent 84%);
   box-shadow:
     inset 0 0 7px rgba(37, 99, 235, 0.055),
     inset 0 0 3px rgba(79, 70, 229, 0.035);
-  animation: mysticalMistDrift 15s linear infinite;
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -3539,10 +3491,9 @@ body.tab-hidden *::after {
   animation-play-state: paused !important;
 }
 
-/* Smooth 60fps virtualized layout on long rooms */
+/* Fast Gecko/Chromium layout isolation with zero Firefox scroll jitter */
 .msg-row {
-  content-visibility: auto;
-  contain-intrinsic-size: auto 76px;
+  contain: layout style;
 }
 
 /* Telegram / Signal Style Floating Date Divider */
