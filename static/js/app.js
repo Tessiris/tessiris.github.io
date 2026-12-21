@@ -151,7 +151,7 @@ const state = {
   relayUrl: inviteInfo.relayUrl,
   activeFolder: "all",
   activeRoomId: "",
-  inspectorOpen: true,
+  inspectorOpen: typeof window !== "undefined" ? window.innerWidth > 1140 : true,
   inspectorTab: "members",
   mediaFolderFilter: "all",
   cascadeMode: true,
@@ -861,6 +861,7 @@ function renderFolderRail() {
       state.activeFolder = btn.dataset.folder;
       if (state.activeFolder === "explore") {
         state.directoryOpen = true;
+        setMobileDrawer(false);
         fetchPublicDirectory();
         renderRoomsDirectory();
       } else {
@@ -871,6 +872,40 @@ function renderFolderRail() {
       renderSidebar();
     });
   });
+
+  // Sync Native Android / Mobile Bottom Navigation Bar
+  const mobNav = $("#mobile-bottom-nav");
+  if (mobNav) {
+    mobNav.innerHTML = FOLDERS.map((f) => {
+      let badge = 0;
+      if (f.id === "all") badge = totalUnread;
+      if (f.id === "people") badge = state.livePeers.length;
+      if (f.id === "calls") badge = state.callHistory.length;
+      return `
+        <button type="button" class="mob-nav-btn ${state.activeFolder === f.id ? "active" : ""}" data-mob-folder="${f.id}">
+          <span class="mob-nav-ico">${f.icon}</span>
+          <span>${f.label}</span>
+          ${badge > 0 && f.id !== "calls" ? `<span class="rail-badge">${badge}</span>` : ""}
+        </button>`;
+    }).join("");
+
+    mobNav.querySelectorAll("[data-mob-folder]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        state.activeFolder = btn.dataset.mobFolder;
+        if (state.activeFolder === "explore") {
+          state.directoryOpen = true;
+          setMobileDrawer(false);
+          fetchPublicDirectory();
+          renderRoomsDirectory();
+        } else {
+          state.directoryOpen = false;
+          $("#rooms-hub-overlay").classList.add("hidden");
+        }
+        renderFolderRail();
+        renderSidebar();
+      });
+    });
+  }
   syncDocumentTitle();
 }
 
@@ -1325,6 +1360,7 @@ function renderSidebar() {
 
   list.querySelector("#btn-create-private-room")?.addEventListener("click", () => openCreateRoomModal());
   list.querySelector("#btn-open-directory-side")?.addEventListener("click", () => {
+    setMobileDrawer(false);
     state.directoryOpen = true;
     state.activeFolder = "explore";
     fetchPublicDirectory();
@@ -1398,7 +1434,7 @@ function renderChatHeader() {
 
   header.innerHTML = `
     <div class="chat-header-left">
-      <button type="button" class="icon-btn mobile-menu-btn" id="btn-mobile-drawer" title="Open Rooms &amp; Navigation">☰</button>
+      <button type="button" class="icon-btn mobile-menu-btn" id="btn-mobile-drawer" title="Back to Chats &amp; Rooms">←</button>
       <div class="avatar avatar-md ${room.avatarColor}">${escapeHtml(room.initials)}</div>
       <div class="chat-header-info">
         <div class="chat-header-name">
@@ -2560,7 +2596,7 @@ function renderInspector() {
             isBotRoom
               ? `<div class="call-log-card" style="border-color:rgba(74,222,128,0.36);">
                    <div class="avatar-wrap">
-                     <div class="avatar avatar-sm" style="overflow:hidden;border:1px solid rgba(74,222,128,0.4);"><img src="./assets/quasar-labs-logo.png" onerror="this.src='/static/assets/quasar-labs-logo.png'" alt="QuasarBot" style="width:100%;height:100%;object-fit:cover;" /></div>
+                     <div class="avatar avatar-sm" style="overflow:visible;background:transparent;box-shadow:none;"><img src="./assets/quasar-labs-mark.png" onerror="this.src='/static/assets/quasar-labs-mark.png'" alt="QuasarBot" style="width:100%;height:100%;object-fit:contain;filter:drop-shadow(0 0 6px rgba(52,211,153,0.5));" /></div>
                      <span class="presence-dot online"></span>
                    </div>
                    <div class="call-log-meta">
@@ -3489,7 +3525,7 @@ function openRelayInviteModal() {
       Send this invite link to anyone — their browser connects to the RAM-only relay and decrypts locally using the <code>#k=</code> fragment key (never sent to any server).
     </p>
     <label class="field-label">Shareable Zero-Knowledge Room Link</label>
-    <div class="mono-box" id="invite-link-preview" style="margin-bottom:10px;color:#38e8ff;">${escapeHtml(link)}</div>
+    <div class="mono-box" id="invite-link-preview" style="margin-bottom:10px;color:var(--cyan);font-weight:600;">${escapeHtml(link)}</div>
 
     <label class="field-label">Cloudflare Workers Zero-Retention Relay URL</label>
     <input class="field-input" id="relay-url-in" placeholder="wss://tessiris-github-io.<your-subdomain>.workers.dev/ws" value="${escapeHtml(state.relayUrl)}" />
@@ -3847,6 +3883,7 @@ async function init() {
   await dmIdentity.init();
   state.bootstrap = await apiBootstrap();
   await initRooms();
+  $("#app")?.classList.toggle("inspector-closed", !state.inspectorOpen);
   renderAll();
   connectActiveRoomRelay();
   fetchPublicDirectory();
@@ -4421,6 +4458,8 @@ async function init() {
   const syncSoundButton = () => {
     const btn = $("#btn-sound-toggle");
     const ico = $("#sound-icon");
+    const mobSound = $("#btn-mobile-sound");
+    if (mobSound) mobSound.textContent = sound.muted ? "🔇" : "🔊";
     if (!btn || !ico) return;
     btn.classList.toggle("muted", sound.muted);
     btn.title = sound.muted ? "Sounds Muted (Click to Unmute)" : "UI Sounds & Chimes On (Click to Mute)";
@@ -4429,16 +4468,69 @@ async function init() {
       : '<polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><path d="M15.54 8.46a5 5 0 0 1 0 7.07"/><path d="M19.07 4.93a10 10 0 0 1 0 14.14"/>';
   };
   syncSoundButton();
-  $("#btn-sound-toggle")?.addEventListener("click", () => {
+  const toggleSoundHandler = () => {
     const muted = sound.toggleMute();
     syncSoundButton();
     showToast(muted ? "🔇 UI sounds muted" : "🔊 UI sounds enabled");
-  });
+  };
+  $("#btn-sound-toggle")?.addEventListener("click", toggleSoundHandler);
+  $("#btn-mobile-sound")?.addEventListener("click", toggleSoundHandler);
 
-  $("#btn-theme-toggle").addEventListener("click", () => {
+  const toggleThemeHandler = () => {
     const next = document.documentElement.classList.contains("light") ? "dark" : "light";
     applyTheme(next);
+  };
+  $("#btn-theme-toggle").addEventListener("click", toggleThemeHandler);
+  $("#btn-mobile-theme")?.addEventListener("click", toggleThemeHandler);
+
+  // Android / Chrome Native PWA "Add to Home Screen" Install Hook
+  let deferredInstallPrompt = null;
+  window.addEventListener("beforeinstallprompt", (e) => {
+    e.preventDefault();
+    deferredInstallPrompt = e;
+    $("#btn-mobile-install")?.classList.remove("hidden");
   });
+  $("#btn-mobile-install")?.addEventListener("click", async () => {
+    if (!deferredInstallPrompt) return;
+    deferredInstallPrompt.prompt();
+    const { outcome } = await deferredInstallPrompt.userChoice;
+    deferredInstallPrompt = null;
+    $("#btn-mobile-install")?.classList.add("hidden");
+    if (outcome === "accepted") showToast("📲 Installing TESSIRIS App to your home screen!");
+  });
+
+  // Mobile Touch Swipe Gestures (Swipe right from left edge -> Rooms Hub; swipe right on Inspector -> Close)
+  let touchStartX = 0;
+  let touchStartY = 0;
+  document.addEventListener(
+    "touchstart",
+    (e) => {
+      const t = e.touches?.[0];
+      if (!t) return;
+      touchStartX = t.clientX;
+      touchStartY = t.clientY;
+    },
+    { passive: true }
+  );
+  document.addEventListener(
+    "touchend",
+    (e) => {
+      if (window.innerWidth > 860) return;
+      const t = e.changedTouches?.[0];
+      if (!t) return;
+      const dx = t.clientX - touchStartX;
+      const dy = Math.abs(t.clientY - touchStartY);
+      if (dy > 70) return;
+      if (state.inspectorOpen && dx > 75) {
+        toggleInspector();
+      } else if (!state.inspectorOpen && touchStartX < 36 && dx > 70) {
+        setMobileDrawer(true);
+      } else if ($("#app")?.classList.contains("mobile-drawer-open") && dx < -70) {
+        setMobileDrawer(false);
+      }
+    },
+    { passive: true }
+  );
 
   $("#modal-backdrop").addEventListener("click", (e) => {
     if (e.target.id === "modal-backdrop") closeModal();

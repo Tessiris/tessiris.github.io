@@ -2,8 +2,8 @@
 // Real WebRTC (getUserMedia, getDisplayMedia, RTCPeerConnection, MediaRecorder)
 // + Zero-failure Quantum Canvas Avatars & Live PQ-SRTP SAS Verification
 
-import { sound } from "./sound.js?v=1797716056";
-import { escapeHtml } from "./markdown.js?v=1797716056";
+import { sound } from "./sound.js?v=1797831778";
+import { escapeHtml } from "./markdown.js?v=1797831778";
 
 const ICE_SERVERS = [
   { urls: "stun:stun.cloudflare.com:3478" },

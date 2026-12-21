@@ -2,7 +2,7 @@
 <html lang="en" class="dark">
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, viewport-fit=cover, interactive-widget=resizes-content" />
   <title>TESSIRIS — Post-Quantum Unified Communications | Quasar Labs</title>
   <meta name="theme-color" content="#05080f" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
@@ -20,7 +20,7 @@
     <!-- Far-Left Navigation Rail -->
     <aside class="nav-rail">
       <div class="brand-logo" title="TESSIRIS — Post-Quantum Unified Communications by Quasar Labs">
-        <img src="/static/assets/tessiris-logo-192.png" alt="Tessiris" class="brand-img" />
+        <img src="/static/assets/tessiris-mark-192.png" alt="Tessiris" class="brand-img" />
       </div>
 
       <nav class="rail-nav" id="folder-rail"></nav>
@@ -59,6 +59,7 @@
         <div class="sidebar-title-row">
           <div>
             <div style="display:flex;align-items:center;gap:8px;">
+              <img src="/static/assets/tessiris-mark-192.png" alt="Tessiris" class="mobile-brand-mark" />
               <h1 class="brand-title">TESSIRIS</h1>
               <a
                 href="https://quasarli.github.io"
@@ -66,11 +67,8 @@
                 rel="noreferrer"
                 title="Built by Quasar Labs"
                 class="quasar-emblem-link"
-                style="display:inline-flex;align-items:center;justify-content:center;width:24px;height:24px;border-radius:7px;overflow:hidden;border:1px solid rgba(110,231,183,0.38);box-shadow:0 0 12px rgba(52,211,153,0.22);text-decoration:none;transition:transform 0.22s ease, box-shadow 0.22s ease;"
-                onmouseover="this.style.transform='scale(1.14)';this.style.boxShadow='0 0 18px rgba(74,222,128,0.58)'"
-                onmouseout="this.style.transform='none';this.style.boxShadow='0 0 12px rgba(52,211,153,0.22)'"
               >
-                <img src="/static/assets/quasar-labs-logo.png" alt="Quasar Labs" style="width:100%;height:100%;object-fit:cover;display:block;" />
+                <img src="/static/assets/quasar-labs-mark.png" alt="Quasar Labs" />
               </a>
             </div>
             <div class="relay-pill clickable" id="relay-status-pill" title="Room Invite Link & Relay Settings">
@@ -79,6 +77,9 @@
             </div>
           </div>
           <div class="header-actions-mini">
+            <button class="icon-btn mobile-only-btn hidden" id="btn-mobile-install" title="Install Tessiris App on Android">📲</button>
+            <button class="icon-btn mobile-only-btn" id="btn-mobile-theme" title="Toggle Dark / Light Mode">🌗</button>
+            <button class="icon-btn mobile-only-btn" id="btn-mobile-sound" title="Mute / Unmute Sounds">🔊</button>
             <button class="icon-btn" id="btn-relay-invite-modal" title="Share Live Room Link & Relay Settings">
               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"/><path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"/></svg>
             </button>
@@ -108,10 +109,13 @@
       <div class="sidebar-list" id="sidebar-list"></div>
 
       <!-- Tasteful Legal & Copyright Footer -->
-      <div style="padding:8px 12px;border-top:1px solid var(--border-subtle);display:flex;align-items:center;justify-content:space-between;font-size:10.5px;color:var(--text-muted);">
+      <div class="sidebar-legal-foot" style="padding:8px 12px;border-top:1px solid var(--border-subtle);display:flex;align-items:center;justify-content:space-between;font-size:10.5px;color:var(--text-muted);">
         <span>&copy; 2026 Quasar Labs</span>
         <button id="btn-open-legal" style="background:none;border:none;color:var(--text-secondary);font-size:10.5px;cursor:pointer;padding:0;text-decoration:underline;text-underline-offset:2px;">License &amp; Privacy</button>
       </div>
+
+      <!-- Native Android / Mobile Bottom Navigation Bar (Visible only on phone screens <= 860px) -->
+      <nav class="mobile-bottom-nav" id="mobile-bottom-nav" aria-label="Mobile Navigation"></nav>
     </aside>
 
     <!-- Main Workspace Pane: Unified Chat Canvas -->

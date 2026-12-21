@@ -5,7 +5,7 @@
 //  - Deterministic 60-digit Signal Safety Numbers & 4-Emoji Call SAS derived from room key
 //  - Automatic bridge to Python 3.12 FIPS 203 ML-KEM-768 backend when running locally/Tessiris.exe
 
-import { browserPqEngine } from "./browser_pq_engine.js?v=1797716056";
+import { browserPqEngine } from "./browser_pq_engine.js?v=1797831778";
 
 const enc = new TextEncoder();
 const dec = new TextDecoder();

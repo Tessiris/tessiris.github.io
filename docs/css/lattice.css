@@ -88,11 +88,13 @@ html, body {
   margin: 0;
   padding: 0;
   height: 100%;
+  height: 100dvh;
   background: var(--bg-app);
   color: var(--text-primary);
   font-family: var(--font-sans);
   overflow: hidden;
   -webkit-font-smoothing: antialiased;
+  -webkit-tap-highlight-color: transparent;
 }
 
 .hidden { display: none !important; }
@@ -108,6 +110,7 @@ html, body {
   display: grid;
   grid-template-columns: 72px 320px minmax(0, 1fr) 368px;
   height: 100vh;
+  height: 100dvh;
   width: 100vw;
   overflow: hidden;
   transition: grid-template-columns 0.22s ease;
@@ -155,23 +158,69 @@ html, body {
 }
 
 .brand-logo {
-  width: 46px;
-  height: 46px;
-  border-radius: 14px;
-  overflow: hidden;
+  width: 48px;
+  height: 48px;
+  border-radius: 0;
+  overflow: visible;
   display: flex;
   align-items: center;
   justify-content: center;
-  border: 1px solid rgba(56, 232, 255, 0.34);
-  box-shadow: 0 0 24px rgba(16, 185, 129, 0.22);
+  border: none;
+  background: transparent;
+  box-shadow: none;
   margin-bottom: 6px;
 }
 
 .brand-img {
   width: 100%;
   height: 100%;
-  object-fit: cover;
+  object-fit: contain;
   display: block;
+  filter: drop-shadow(0 0 10px rgba(56, 232, 255, 0.32));
+  transition: transform 0.25s cubic-bezier(0.22, 1, 0.36, 1), filter 0.25s ease;
+}
+
+.quasar-emblem-link {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 26px;
+  height: 26px;
+  background: transparent;
+  border: none;
+  text-decoration: none;
+  transition: transform 0.22s ease, filter 0.22s ease;
+}
+.quasar-emblem-link img {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  display: block;
+  filter: drop-shadow(0 0 6px rgba(52, 211, 153, 0.45));
+}
+.quasar-emblem-link:hover {
+  transform: scale(1.16);
+  filter: drop-shadow(0 0 10px rgba(74, 222, 128, 0.65));
+}
+html.light .brand-img {
+  filter: drop-shadow(0 3px 8px rgba(7, 89, 133, 0.28));
+}
+html.light .quasar-emblem-link img {
+  filter: drop-shadow(0 2px 5px rgba(4, 120, 87, 0.32));
+}
+
+.mobile-brand-mark {
+  display: none;
+  width: 30px;
+  height: 30px;
+  object-fit: contain;
+  filter: drop-shadow(0 0 8px rgba(56, 232, 255, 0.34));
+}
+.mobile-only-btn {
+  display: none;
+}
+.mobile-bottom-nav {
+  display: none;
 }
 
 .quasar-tag {
@@ -1220,14 +1269,21 @@ html, body {
   font-family: var(--font-mono);
   font-size: 11px;
   line-height: 1.5;
-  padding: 9px 10px;
-  border-radius: 10px;
-  background: rgba(5, 8, 15, 0.6);
-  border: 1px solid rgba(148, 163, 184, 0.14);
+  padding: 9px 11px;
+  border-radius: 11px;
+  background: linear-gradient(145deg, rgba(15, 23, 42, 0.56), rgba(10, 16, 30, 0.68));
+  border: 1px solid rgba(148, 163, 184, 0.18);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.05);
   word-break: break-all;
   color: #cbd5e1;
 }
-html.light .mono-box { background: #0f172a; color: #e2e8f0; }
+html.light .mono-box {
+  background: linear-gradient(145deg, #eef4fa, #e4edf6);
+  border-color: rgba(7, 89, 133, 0.24);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.85);
+  color: #0b1220;
+  font-weight: 500;
+}
 
 .safety-grid {
   display: grid;
@@ -1788,14 +1844,16 @@ html.light .mono-box { background: #0f172a; color: #e2e8f0; }
   animation: statusSonar 2.2s cubic-bezier(0.22, 1, 0.36, 1) infinite;
 }
 
-/* Brand Logo Subtle Quantum Orbit Glow */
+/* Brand Logo Subtle Quantum Silhouette Glow (Zero Box) */
 .brand-logo {
   position: relative;
-  transition: transform 0.25s cubic-bezier(0.22, 1, 0.36, 1), box-shadow 0.25s ease;
+  transition: transform 0.25s cubic-bezier(0.22, 1, 0.36, 1);
 }
 .brand-logo:hover {
-  transform: scale(1.06);
-  box-shadow: 0 0 32px rgba(56, 232, 255, 0.42), 0 0 14px rgba(16, 185, 129, 0.35);
+  transform: scale(1.07);
+}
+.brand-logo:hover .brand-img {
+  filter: drop-shadow(0 0 16px rgba(56, 232, 255, 0.58)) drop-shadow(0 0 8px rgba(16, 185, 129, 0.42));
 }
 
 /* ============================================================================
@@ -3178,8 +3236,8 @@ html.light .brand-title {
 }
 
 html.light .brand-logo {
-  border-color: rgba(11, 99, 116, 0.42);
-  box-shadow: 0 6px 18px rgba(11, 99, 116, 0.22);
+  border: none;
+  box-shadow: none;
 }
 
 html.light .rail-btn {
@@ -3756,57 +3814,322 @@ html.light .slash-menu {
   .inspector-pane { position: fixed; right: 0; top: 0; bottom: 0; width: 340px; z-index: 40; box-shadow: var(--shadow-lg); }
 }
 
+/* ============================================================================
+   NATIVE ANDROID & MOBILE PHONE LAYOUT (Auto-Snaps on Viewports <= 860px)
+   Telegram/Signal-grade 2-screen touch UI with Bottom Nav & Keyboard-Safe 100dvh
+   ============================================================================ */
 @media (max-width: 860px) {
   .app-shell,
   .app-shell.inspector-closed {
     grid-template-columns: minmax(0, 1fr);
+    width: 100vw;
+    height: 100dvh;
+  }
+
+  /* Hide desktop left rail on phones — replaced cleanly by native Android Bottom Nav Bar! */
+  .nav-rail {
+    display: none !important;
   }
   .mobile-menu-btn {
     display: inline-flex;
+    width: 36px;
+    height: 36px;
+    font-size: 17px;
+    font-weight: 700;
+    flex-shrink: 0;
   }
-  .nav-rail {
-    position: fixed;
-    left: 0;
-    top: 0;
-    bottom: 0;
-    width: 64px;
-    z-index: 36;
-    transform: translateX(-110%);
-    transition: transform 0.22s cubic-bezier(0.22, 1, 0.36, 1);
+  .mobile-brand-mark {
+    display: block;
   }
+  .mobile-only-btn {
+    display: inline-flex;
+  }
+  .kbd-hint-btn {
+    display: none;
+  }
+
+  /* Full-Screen Native Chats & Rooms Hub Screen when mobile-drawer-open */
   .sidebar-pane {
     position: fixed;
-    left: 64px;
-    top: 0;
-    bottom: 0;
-    width: min(290px, calc(100vw - 64px));
-    z-index: 35;
-    box-shadow: var(--shadow-lg);
-    transform: translateX(-140%);
-    transition: transform 0.22s cubic-bezier(0.22, 1, 0.36, 1);
+    inset: 0;
+    width: 100vw;
+    height: 100dvh;
+    z-index: 36;
+    border-right: none;
+    transform: translateX(-102%);
+    transition: transform 0.24s cubic-bezier(0.22, 1, 0.36, 1);
+    padding-top: env(safe-area-inset-top, 0px);
   }
-  .app-shell.mobile-drawer-open .nav-rail,
   .app-shell.mobile-drawer-open .sidebar-pane {
     transform: translateX(0);
   }
-  .inspector-pane {
-    width: min(340px, 92vw);
+  .sidebar-legal-foot {
+    padding: 6px 14px !important;
   }
+
+  /* Native Android Bottom Navigation Bar inside Chats/Rooms Hub */
+  .mobile-bottom-nav {
+    display: grid;
+    grid-template-columns: repeat(5, 1fr);
+    gap: 4px;
+    padding: 7px 8px calc(8px + env(safe-area-inset-bottom, 0px));
+    background: var(--bg-panel);
+    border-top: 1px solid var(--border-subtle);
+    flex-shrink: 0;
+  }
+  .mob-nav-btn {
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 2px;
+    padding: 6px 4px;
+    border-radius: 12px;
+    border: 1px solid transparent;
+    background: transparent;
+    color: var(--text-secondary);
+    font-size: 10px;
+    font-weight: 700;
+    cursor: pointer;
+    transition: all 0.15s ease;
+  }
+  .mob-nav-btn .mob-nav-ico {
+    font-size: 18px;
+    line-height: 1;
+  }
+  .mob-nav-btn.active {
+    background: var(--bg-active);
+    color: var(--cyan);
+    border-color: var(--border-strong);
+  }
+  .mob-nav-btn .rail-badge {
+    top: 2px;
+    right: 10px;
+  }
+
+  /* Crisp Mobile Chat Header — Zero Horizontal Overflow! */
   .chat-header {
-    padding: 10px 12px;
+    padding: calc(8px + env(safe-area-inset-top, 0px)) 10px 8px;
     gap: 8px;
+    flex-wrap: wrap;
   }
+  .chat-header-left {
+    gap: 8px;
+    flex: 1;
+    min-width: 0;
+  }
+  .chat-header-left .avatar-md {
+    width: 36px;
+    height: 36px;
+    font-size: 13px;
+    border-radius: 11px;
+  }
+  .chat-header-name {
+    font-size: 14.5px;
+    gap: 5px;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .chat-header-name > span:first-child {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  /* Tuck secondary header chips cleanly so room title & call buttons never squish */
+  #btn-open-safety-modal,
+  #btn-hdr-members {
+    display: none !important;
+  }
+  .chat-header-sub {
+    font-size: 11px;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    flex-wrap: nowrap;
+  }
+  .chat-header-actions {
+    gap: 5px;
+  }
+  .chat-header-actions .timer-select,
+  #btn-hdr-invite {
+    display: none !important;
+  }
+  .chat-header-actions .icon-btn {
+    width: 35px;
+    height: 35px;
+  }
+
+  /* Mobile Messages Feed & Bubbles */
   .messages-feed {
-    padding: 14px 12px;
+    padding: 12px 10px;
+    gap: 11px;
+    -webkit-overflow-scrolling: touch;
   }
   .msg-row {
-    max-width: 90%;
+    max-width: 89%;
+    gap: 7px;
   }
+  .msg-row.grouped.incoming {
+    padding-left: 35px;
+  }
+  .msg-bubble {
+    padding: 9px 12px;
+    min-width: 110px;
+  }
+  .msg-actions {
+    opacity: 0.92;
+    flex-wrap: wrap;
+  }
+  .attach-img,
+  .attach-video,
+  .video-shell {
+    max-width: 100%;
+  }
+  .sonic-deck {
+    min-width: 0;
+    width: 100%;
+    max-width: 100%;
+  }
+  .poll-card,
+  .voice-card,
+  .doc-vault-card {
+    min-width: 0;
+    width: 100%;
+  }
+
+  /* Keyboard-Safe Mobile Composer Dock (Single-Line Scrollable Toolbar + 16px No-Zoom Textarea) */
   .composer-dock {
-    padding: 8px 10px 12px;
+    padding: 7px 9px calc(9px + env(safe-area-inset-bottom, 0px));
+    gap: 6px;
   }
+  .composer-toolbar {
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    scrollbar-width: none;
+    gap: 6px;
+    padding-bottom: 1px;
+  }
+  .composer-toolbar::-webkit-scrollbar {
+    display: none;
+  }
+  .cipher-pill,
+  .mini-pill-btn {
+    flex-shrink: 0;
+    white-space: nowrap;
+  }
+  .composer-row {
+    gap: 5px;
+    align-items: center;
+  }
+  .composer-row textarea {
+    font-size: 16px;
+    padding: 8px 11px;
+    min-height: 38px;
+    max-height: 104px;
+    border-radius: 18px;
+  }
+  .composer-row .icon-btn {
+    width: 36px;
+    height: 36px;
+    flex-shrink: 0;
+  }
+  .send-btn {
+    width: 38px;
+    height: 38px;
+    border-radius: 999px;
+    flex-shrink: 0;
+  }
+
+  /* Full-Width Bottom-Sheet Popovers (Zero Off-Screen Clipping!) */
+  .attach-menu,
+  .emoji-picker,
+  .slash-menu {
+    left: 6px !important;
+    right: 6px !important;
+    width: auto !important;
+    max-width: none !important;
+    bottom: 50px;
+  }
+  .emoji-grid {
+    grid-template-columns: repeat(7, 1fr);
+  }
+
+  /* Full-Screen Slide-Over Inspector (Members / Media Vault / PQ Keys) */
+  .inspector-pane {
+    width: 100vw;
+    max-width: 420px;
+    z-index: 44;
+    padding-top: env(safe-area-inset-top, 0px);
+    padding-bottom: env(safe-area-inset-bottom, 0px);
+  }
+  .inspector-header .icon-btn-sm {
+    width: 36px;
+    height: 36px;
+    font-size: 24px;
+    background: var(--bg-elevated);
+  }
+
+  /* Full-Screen Public Rooms Directory on Phones */
+  .rooms-hub-header,
+  .rooms-hub-filters,
+  .rooms-hub-grid {
+    padding-left: 14px;
+    padding-right: 14px;
+  }
+  .rooms-hub-filters .search-box {
+    width: 100% !important;
+  }
+  .rooms-hub-grid {
+    grid-template-columns: 1fr;
+  }
+
+  /* Mobile-Friendly Modals & Code Studio */
+  .modal-card {
+    width: 94vw;
+    max-height: 86dvh;
+    padding: 16px;
+    border-radius: 18px;
+  }
+  .field-input,
+  .cmdk-input,
+  .search-box input {
+    font-size: 16px;
+  }
+  .code-studio-editor-wrap {
+    height: 170px;
+  }
+
+  /* Mobile HD Video Meetings — Clean Vertical Stack & Thumb Dock */
+  .meeting-stage.grid-2,
+  .meeting-stage.speaker-mode {
+    grid-template-columns: 1fr;
+  }
+  .meeting-sidepanel {
+    position: fixed;
+    inset: 0;
+    width: 100vw;
+    z-index: 65;
+  }
+  .meeting-dock {
+    padding: 10px 8px calc(10px + env(safe-area-inset-bottom, 0px));
+    gap: 6px;
+  }
+  .dock-btn {
+    padding: 8px 10px;
+    font-size: 11px;
+  }
+
   .scroll-bottom-pill {
-    right: 14px;
-    bottom: 106px;
+    right: 12px;
+    bottom: 104px;
+    font-size: 11.5px;
+    padding: 6px 12px;
+  }
+  .toast-stack {
+    left: 12px;
+    right: 12px;
+    bottom: 76px;
   }
 }
