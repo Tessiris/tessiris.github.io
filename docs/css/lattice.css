@@ -1823,11 +1823,20 @@ html.light .mono-box {
 }
 
 @keyframes heartbeatSweep {
-  0% { transform: translateX(-120%) scaleX(0.5); opacity: 0; }
-  18% { opacity: 1; }
-  42% { transform: translateX(120%) scaleX(1.15); opacity: 0.95; }
-  52% { opacity: 0; }
-  100% { transform: translateX(120%) scaleX(0.5); opacity: 0; }
+  0% { transform: translateX(-110%) scaleX(0.6); opacity: 0; }
+  14% { opacity: 1; }
+  78% { opacity: 1; }
+  92% { transform: translateX(110%) scaleX(1.05); opacity: 0; }
+  100% { transform: translateX(110%) scaleX(0.6); opacity: 0; }
+}
+
+/* Full 0% -> 100% edge-to-edge sweep for 25%-wide composer ridge beam (never spills outside dock) */
+@keyframes composerFullSweep {
+  0% { transform: translateX(0%); opacity: 0; }
+  10% { transform: translateX(30%); opacity: 1; }
+  82% { transform: translateX(270%); opacity: 1; }
+  94% { transform: translateX(300%); opacity: 0; }
+  100% { transform: translateX(300%); opacity: 0; }
 }
 
 @keyframes statusSonar {
@@ -1977,8 +1986,8 @@ html.light .mono-box {
 .tab-btn.active::after {
   content: "";
   position: absolute;
-  left: 6%;
-  right: 6%;
+  left: 0;
+  right: 0;
   bottom: 0;
   height: 2px;
   border-radius: 999px;
@@ -1987,7 +1996,7 @@ html.light .mono-box {
   pointer-events: none;
   z-index: 3;
   will-change: transform, opacity;
-  animation: heartbeatSweep 2.8s cubic-bezier(0.4, 0, 0.2, 1) infinite;
+  animation: heartbeatSweep 2.6s cubic-bezier(0.4, 0, 0.2, 1) infinite;
 }
 
 .btn-primary::after,
@@ -2032,14 +2041,14 @@ html.light .mono-box {
   position: absolute;
   top: 0;
   left: 0;
-  width: 36%;
+  width: 25%;
   height: 2px;
   border-radius: 999px;
-  background: linear-gradient(90deg, transparent, var(--beam-b), var(--beam-c), transparent);
+  background: linear-gradient(90deg, transparent 0%, var(--beam-a) 20%, var(--beam-b) 52%, var(--beam-c) 82%, transparent 100%);
   box-shadow: 0 0 8px var(--beam-glow);
   pointer-events: none;
   will-change: transform, opacity;
-  animation: heartbeatSweep 4.6s ease-in-out infinite;
+  animation: composerFullSweep 3.8s ease-in-out infinite;
 }
 
 /* ============================================================================

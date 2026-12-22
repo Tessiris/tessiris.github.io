@@ -3,9 +3,9 @@
 // TESSIRIS by Quasar Labs — Production Real-User Encrypted Communications Controller
 // Zero fake contacts · Zero database · Zero-Knowledge #k= hash-fragment rooms · Real P2P WebRTC
 
-import { sound } from "./sound.js?v=1797835178";
-import { escapeHtml, highlightCode, LANG_EXT_MAP, renderMarkdown } from "./markdown.js?v=1797835178";
-import { initDynamicLighting } from "./fx.js?v=1797835178";
+import { sound } from "./sound.js?v=1797843266";
+import { escapeHtml, highlightCode, LANG_EXT_MAP, renderMarkdown } from "./markdown.js?v=1797843266";
+import { initDynamicLighting } from "./fx.js?v=1797843266";
 import {
   DmIdentity,
   RoomQuantumCipher,
@@ -16,9 +16,9 @@ import {
   generateRoomSecretB64Url,
   isStaticMode,
   toB64,
-} from "./crypto_client.js?v=1797835178";
-import { CallStageController } from "./webrtc_stage.js?v=1797835178";
-import { P2PFileEngine } from "./p2p_transfer.js?v=1797835178";
+} from "./crypto_client.js?v=1797843266";
+import { CallStageController } from "./webrtc_stage.js?v=1797843266";
+import { P2PFileEngine } from "./p2p_transfer.js?v=1797843266";
 
 // Production Cloudflare Workers zero-retention relay URL (RAM-only, 0 bytes stored)
 const DEFAULT_CLOUD_RELAY_URL = "wss://tessiris-github-io.therealrickprime.workers.dev/ws";
